@@ -1,0 +1,502 @@
+---
+title: "How much does wind cut NFL passing production? 12 seasons of nflverse data"
+description: |
+  A leave-one-out baseline analysis of wind and temperature effects on QB, WR/TE and kicker stat lines, 2014-2025, with game-clustered intervals and a list of the effects that did not hold up.
+author:
+  - name: Harrison Spielman
+    url: https://smartprop.net/
+date: 2026-12-02
+categories:
+  - nflverse
+  - Weather
+  - Figures
+---
+
+Everyone who watches football has seen a windy game: wobbling punts, short throws, a kicker who stops trying from 50. The common claim is that wind hurts passing. How big is the effect, which stats does it touch, and does it survive a sanity check? This post uses open nflverse data from 2014 to 2025 to measure it, and it also lists the effects that did not hold up.
+
+This is a data analysis of past games. It makes no predictions for any player or game.
+
+## The data
+
+I used two nflverse sources, both licensed CC BY 4.0:
+
+- `games.csv` from [nfldata](https://github.com/nflverse/nfldata): schedule, roof type, temperature and wind for each game.
+- `stats_player_week` for 2014 through 2025, from the [nflverse-data](https://github.com/nflverse/nflverse-data/releases) `stats_player` release: weekly stat lines for every player.
+
+Both are read straight from their public URLs with pandas, so the code below can be rerun without any local files and needs only numpy, pandas and matplotlib.
+
+```{python}
+#| label: setup
+import math
+
+import numpy as np
+import pandas as pd
+
+SEASONS = list(range(2014, 2026))
+GAMES_URL = "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv"
+STATS_URL = ("https://github.com/nflverse/nflverse-data/releases/download/"
+             "stats_player/stats_player_week_{season}.csv")
+
+MIN_OTHER_GAMES = 4   # a baseline needs at least 4 other games that season
+Z = 1.959964          # 97.5th percentile of the normal distribution
+```
+
+Games first. I keep regular-season games and treat `dome` and `closed` roofs as indoor, `outdoors` and `open` as outdoor.
+
+```{python}
+#| label: load-games
+game_cols = ["game_id", "season", "game_type", "week", "away_team", "away_score",
+             "home_team", "home_score", "roof", "temp", "wind"]
+games = pd.read_csv(GAMES_URL, usecols=game_cols)
+games = games[(games["game_type"] == "REG") & games["season"].isin(SEASONS)]
+games = games.reset_index(drop=True)
+games["indoor"] = games["roof"].isin(["dome", "closed"])
+games["outdoor"] = games["roof"].isin(["outdoors", "open"])
+
+print(f"{len(games):,} regular-season games, {games['season'].min()}-{games['season'].max()}")
+print(games["roof"].value_counts().to_dict())
+```
+
+Then the weekly player stat lines for QB, RB, WR, TE and K. The data has no kicking-points column, so I derive it as 3 per field goal made plus 1 per extra point made.
+
+```{python}
+#| label: load-players
+stat_cols = ["player_id", "position", "season", "season_type", "game_id",
+             "completions", "attempts", "passing_yards", "passing_tds",
+             "carries", "rushing_yards", "receptions", "receiving_yards",
+             "fg_made", "pat_made"]
+frames = [pd.read_csv(STATS_URL.format(season=s), usecols=stat_cols, low_memory=False)
+          for s in SEASONS]
+players = pd.concat(frames, ignore_index=True)
+players = players[(players["season_type"] == "REG")
+                  & players["position"].isin(["QB", "RB", "WR", "TE", "K"])].copy()
+players["kicking_points"] = 3 * players["fg_made"].fillna(0) + players["pat_made"].fillna(0)
+
+rows_before_join = len(players)
+players = players[players["game_id"].isin(games["game_id"])].reset_index(drop=True)
+unmatched = rows_before_join - len(players)
+blank_weather = int((games["outdoor"] & (games["temp"].isna() | games["wind"].isna())).sum())
+
+print(f"{len(players):,} player-games (QB, RB, WR, TE, K); unmatched rows dropped: {unmatched}")
+print(f"{blank_weather} outdoor games with blank temperature or wind are left out of the buckets")
+```
+
+That gives 3,151 regular-season games. Roofs: 2,214 outdoors, 468 dome, 414 closed and 55 open. Joining player-weeks to games on `game_id` leaves 0 unmatched rows and 73,743 player-games for QB, RB, WR, TE and K. 178 outdoor games have blank temperature or wind and are excluded from the weather buckets.
+
+Limits of the data up front: there is no precipitation column, so rain and snow are out of scope, and wind is the single recorded game-time value, with no gusts or direction.
+
+## The method
+
+Raw wind effects are confounded by who plays in wind: a weak offense and a strong one have different norms. So each player-game is compared against that player's own season mean for the same stat, leaving out the game being measured (a leave-one-out baseline). A player needs at least 4 other games that season, and each stat has a minimum baseline to avoid dividing by tiny numbers (for example, QB passing yards of at least 100). The floors are listed in the code below.
+
+For each bucket, the effect is the average of (stat - baseline) / baseline. The effect of wind is the difference between a wind bucket and the calm bucket. Intervals use standard errors clustered by game, because players in the same game are correlated.
+
+Wind buckets (outdoor games): calm 0-9 mph, breezy 10-14, windy 15-19, very windy 20+, and a combined 15+. Temperature buckets: 25F or below, 26-40, 41-79 (the reference) and 80+.
+
+```{python}
+#| label: buckets
+WIND = {
+    "calm":   lambda g: g["outdoor"] & g["wind"].notna() & (g["wind"] < 10),
+    "breezy": lambda g: g["outdoor"] & g["wind"].notna() & (g["wind"] >= 10) & (g["wind"] < 15),
+    "15-19":  lambda g: g["outdoor"] & g["wind"].notna() & (g["wind"] >= 15) & (g["wind"] < 20),
+    "20+":    lambda g: g["outdoor"] & g["wind"].notna() & (g["wind"] >= 20),
+    "15+":    lambda g: g["outdoor"] & g["wind"].notna() & (g["wind"] >= 15),
+}
+TEMP = {
+    "<=25":  lambda g: g["outdoor"] & g["temp"].notna() & (g["temp"] <= 25),
+    "26-40": lambda g: g["outdoor"] & g["temp"].notna() & (g["temp"] > 25) & (g["temp"] <= 40),
+    "41-79": lambda g: g["outdoor"] & g["temp"].notna() & (g["temp"] > 40) & (g["temp"] < 80),
+    "80+":   lambda g: g["outdoor"] & g["temp"].notna() & (g["temp"] >= 80),
+}
+INDOOR = lambda g: g["indoor"]
+
+n_games = {
+    "Indoor": int(INDOOR(games).sum()),
+    "Calm 0-9 mph": int(WIND["calm"](games).sum()),
+    "Breezy 10-14 mph": int(WIND["breezy"](games).sum()),
+    "Windy 15-19 mph": int(WIND["15-19"](games).sum()),
+    "Very windy 20+ mph": int(WIND["20+"](games).sum()),
+    "Windy 15+ mph": int(WIND["15+"](games).sum()),
+    "Temp <=25F": int(TEMP["<=25"](games).sum()),
+    "Temp 26-40F": int(TEMP["26-40"](games).sum()),
+    "Temp 41-79F": int(TEMP["41-79"](games).sum()),
+    "Temp 80+F": int(TEMP["80+"](games).sum()),
+}
+```
+
+To judge which results matter, I use a simple reporting bar: the difference is at least 5% in size, the 95% interval excludes zero, and the bucket has at least 150 games.
+
+Next, the pieces of the method: the stats with their minimum baselines, the leave-one-out baseline, and the game-clustered interval.
+
+```{python}
+#| label: method
+# label: (positions, stat column, minimum baseline)
+MARKETS = {
+    "QB passing yards":      (("QB",),      "passing_yards",   100.0),
+    "QB completions":        (("QB",),      "completions",      10.0),
+    "QB pass attempts":      (("QB",),      "attempts",         15.0),
+    "QB passing TDs":        (("QB",),      "passing_tds",       0.5),
+    "QB rushing yards":      (("QB",),      "rushing_yards",    10.0),
+    "QB rushing carries":    (("QB",),      "carries",           2.0),
+    "RB rush yards":         (("RB",),      "rushing_yards",    20.0),
+    "RB carries":            (("RB",),      "carries",           6.0),
+    "RB receptions":         (("RB",),      "receptions",        1.5),
+    "RB receiving yards":    (("RB",),      "receiving_yards",  10.0),
+    "WR/TE receptions":      (("WR", "TE"), "receptions",        2.0),
+    "WR/TE receiving yards": (("WR", "TE"), "receiving_yards",  20.0),
+    "K FG made":             (("K",),       "fg_made",           0.5),
+    "K kicking points":      (("K",),       "kicking_points",    4.0),
+}
+
+
+def prepare_market(label):
+    """Player-games for one market with a leave-one-out season baseline."""
+    positions, stat, min_base = MARKETS[label]
+    d = players[players["position"].isin(positions)][["player_id", "season", "game_id", stat]]
+    d = d.rename(columns={stat: "x"}).copy()
+    d["x"] = d["x"].fillna(0.0)
+    grp = d.groupby(["player_id", "season"])["x"]
+    n = grp.transform("size")
+    total = grp.transform("sum")
+    d["n_other"] = n - 1
+    d["base"] = (total - d["x"]) / (n - 1).where(n > 1)       # mean of the other games
+    d = d[(d["n_other"] >= MIN_OTHER_GAMES) & (d["base"] >= min_base)].copy()
+    d["eff"] = (d["x"] - d["base"]) / d["base"]                # relative to own norm
+    d["over"] = d["x"] > (np.floor(d["base"]) + 0.5)           # proxy line, see below
+    cols = ["game_id", "wind", "temp", "indoor", "outdoor"]
+    return d.merge(games[cols], on="game_id", how="left")
+
+
+def bucket_stats(rows):
+    """Mean effect, its game-clustered variance, share above proxy line, n."""
+    e = rows["eff"].to_numpy()
+    n = len(e)
+    if n == 0:
+        return math.nan, math.nan, math.nan, 0
+    m = e.mean()
+    per_game = pd.Series(e - m).groupby(rows["game_id"].to_numpy()).sum().to_numpy()
+    g = len(per_game)
+    var = (per_game ** 2).sum() / n ** 2 * (g / (g - 1) if g > 1 else 1.0)
+    return m, var, rows["over"].mean(), n
+
+
+def compare(rows, ref_rows):
+    """Difference in mean effect (bucket minus reference), with a 95% interval."""
+    m1, v1, o1, n1 = bucket_stats(rows)
+    m0, v0, o0, n0 = bucket_stats(ref_rows)
+    delta, se = m1 - m0, math.sqrt(v1 + v0)
+    return {
+        "delta_pct": 100 * delta,
+        "ci95_low": 100 * (delta - Z * se),
+        "ci95_high": 100 * (delta + Z * se),
+        "over_rate_pct": 100 * o1,
+        "ref_over_rate_pct": 100 * o0,
+        "over_rate_diff_pp": 100 * (o1 - o0),
+        "n_player_games": n1,
+    }
+
+
+prepared = {label: prepare_market(label) for label in MARKETS}
+```
+
+The "over rate" used throughout is the share of player-games above `floor(baseline) + 0.5`. That is a proxy threshold I built from each player's own season norm. It is a stand-in threshold, not a line posted anywhere, so it is not a true hit rate. Its use is as a second view of the same shift in the distribution.
+
+Sample sizes by bucket:
+
+```{python}
+#| label: tbl-games
+#| tbl-cap: "Games per bucket (regular seasons 2014-2025)."
+pd.DataFrame({"Bucket": list(n_games), "Games": [f"{v:,}" for v in n_games.values()]}).set_index("Bucket")
+```
+
+## Main results: wind of 15+ mph
+
+```{python}
+#| label: comparisons
+def comparison(bucket_fn, ref_fn):
+    out = []
+    for label, d in prepared.items():
+        res = compare(d[bucket_fn(d)], d[ref_fn(d)])
+        res["market"] = label
+        out.append(res)
+    return pd.DataFrame(out)
+
+
+def one(x):
+    """Round to one decimal and avoid printing -0.0."""
+    return f"{round(x, 1) + 0.0:.1f}"
+
+
+def interval(lo, hi):
+    return f"[{one(lo)}, {one(hi)}]"
+
+
+def verdict(delta, lo, hi, games_in_bucket):
+    if games_in_bucket < 150:
+        return "Under 150 games"
+    if lo <= 0 <= hi:
+        return "CI includes 0"
+    if abs(delta) < 5:
+        return "Below 5%"
+    return "Meets bar"
+
+
+res15 = comparison(WIND["15+"], WIND["calm"])
+res1519 = comparison(WIND["15-19"], WIND["calm"])
+res20 = comparison(WIND["20+"], WIND["calm"])
+resbreezy = comparison(WIND["breezy"], WIND["calm"])
+resindoor = comparison(INDOOR, WIND["calm"])
+
+res15["verdict"] = [verdict(r.delta_pct, r.ci95_low, r.ci95_high, n_games["Windy 15+ mph"])
+                    for r in res15.itertuples()]
+
+```
+
+```{python}
+#| label: tbl-main
+#| tbl-cap: "Wind of 15+ mph (236 games) versus calm outdoor games. Delta is the difference in mean effect relative to each player's own season norm."
+#| column: page
+pd.DataFrame({
+    "Stat": res15["market"],
+    "Delta vs calm (%)": res15["delta_pct"].map(one),
+    "95% CI": [interval(a, b) for a, b in zip(res15["ci95_low"], res15["ci95_high"])],
+    "Share above proxy line (%)": res15["over_rate_pct"].map(one),
+    "Same share in calm games (%)": res15["ref_over_rate_pct"].map(one),
+    "Change (pp)": res15["over_rate_diff_pp"].map(one),
+    "Verdict": res15["verdict"],
+}).set_index("Stat")
+```
+
+The pattern fits a simple mechanism. In 15+ mph wind, QBs finished above their proxy line in 37.4% of games, versus 51.5% in calm games, and their passing yards ran about 10.7% below their own norms (95% interval -14.9 to -6.6). Completions fell 7.6% and WR/TE receiving yards 9.7%, and both meet the bar. Pass attempts fell less (-4.4%, below the 5% size threshold), so teams kept throwing and the throws were less productive. That is one plausible reading, not something the data can prove on its own. Kickers lose about 8% of their kicking points (-7.8%, interval -12.6 to -3.0). Rushing barely changes: RB rush yards are -2.2%, with an interval that includes 0.
+
+Two cells need a note. WR/TE receptions show -5.0% after rounding, but the unrounded value is -4.96%, just under the 5% line, so I label it below the bar rather than rounding it into one. Kicker field goals made (-6.6%) has an interval that includes 0 even though kicking points (which also counts extra points) does not.
+
+```{python}
+#| label: fig-wind
+#| column: page
+#| fig-dpi: 200
+#| fig-cap: "Effect of wind on selected stat lines by wind tier, relative to calm (0-9 mph) outdoor games. Points are the mean difference in effect, bars are 95% game-clustered intervals, the grey band is plus or minus 5%, and the hollow point marks the 20+ mph tier (52 games). Tier labels show games per bucket. The 15+ tier combines 15-19 and 20+."
+import matplotlib.pyplot as plt
+
+tiers = [("10-14", "breezy", resbreezy, n_games["Breezy 10-14 mph"]),
+         ("15-19", "15-19", res1519, n_games["Windy 15-19 mph"]),
+         ("20+", "20+", res20, n_games["Very windy 20+ mph"]),
+         ("15+", "15+", res15, n_games["Windy 15+ mph"])]
+wind_effects = pd.concat([r.assign(tier=name) for name, _, r, _ in tiers], ignore_index=True)
+
+plot_markets = ["QB passing yards", "QB completions", "QB pass attempts",
+                "WR/TE receiving yards", "WR/TE receptions", "K kicking points"]
+tier_names = [t[0] for t in tiers]
+tier_labels = [f"{t[0]}\n({t[3]})" for t in tiers]
+x = np.arange(len(tiers))
+
+fig, axes = plt.subplots(2, 3, figsize=(11, 6.2), sharex=True, sharey=True)
+for ax, market in zip(axes.flat, plot_markets):
+    sub = (wind_effects[wind_effects["market"] == market]
+           .set_index("tier").loc[tier_names])
+    ax.axhspan(-5, 5, color="0.92", zorder=0)
+    ax.axhline(0, color="0.4", linewidth=0.8, zorder=1)
+    ax.errorbar(x, sub["delta_pct"],
+                yerr=[sub["delta_pct"] - sub["ci95_low"], sub["ci95_high"] - sub["delta_pct"]],
+                fmt="o", color="#1f4e79", capsize=3, zorder=2)
+    ax.plot(x[2], sub["delta_pct"].iloc[2], "o", markerfacecolor="white",
+            markeredgecolor="#1f4e79", zorder=3)
+    ax.set_title(market, fontsize=10)
+    ax.set_xticks(x)
+    ax.set_xticklabels(tier_labels, fontsize=8)
+fig.supxlabel("Wind tier, mph (games in parentheses)")
+fig.supylabel("Difference vs calm games (%)")
+fig.tight_layout()
+plt.show()
+```
+
+At 15-19 mph alone (184 games), the same stats hold up: QB passing yards -8.6% [-13.2, -4.1], WR/TE receiving yards -8.5% [-13.0, -4.0] and K kicking points -8.0% [-13.3, -2.8]. QB completions are just under the bar at -4.9%. Above 20 mph the effect looks larger (QB passing yards -18.0%, interval -26.4 to -9.5), but there are only 52 such games, so I would not quote a separate number for that tier. The table below lists every tier for the stats discussed in this post.
+
+```{python}
+#| label: tbl-tiers
+#| tbl-cap: "Delta vs calm outdoor games, with 95% intervals, by wind tier. Games: 10-14 mph = 456, 15-19 = 184, 20+ = 52, 15+ = 236."
+tier_markets = ["QB passing yards", "QB completions", "QB pass attempts", "QB passing TDs",
+                "RB receptions", "WR/TE receptions", "WR/TE receiving yards", "K kicking points"]
+cells = {}
+for name, _, r, _ in tiers:
+    r = r.set_index("market")
+    cells[f"{name} mph"] = [f"{one(r.loc[m, 'delta_pct'])} {interval(r.loc[m, 'ci95_low'], r.loc[m, 'ci95_high'])}"
+                            for m in tier_markets]
+pd.DataFrame(cells, index=pd.Index(tier_markets, name="Stat"))
+```
+
+## What did not hold up
+
+This post runs 126 stat-by-bucket comparisons (14 stats, each compared in 9 ways: breezy, 15-19, 20+, 15+, indoor, three temperature buckets and the mid-scoring check), so a handful of spurious hits at the 5% level are expected. These did not survive scrutiny:
+
+- **QB passing TDs.** Touchdowns are rare and noisy. At 15+ mph the interval includes 0. A "significant" result at 10-14 mph (-8.4%) is not monotonic across wind tiers (15-19: -6.2%, not significant; 20+: -13.6%, not significant), so I treat it as a false positive.
+- **RB receptions at 15-19 mph.** -7.1% [-13.6, -0.7] looks real, but it is not repeated in the 15+ bucket (-4.3%, interval includes 0).
+- **Breezy winds.** Between 10 and 14 mph, effects on QB passing yards (-2.8%) and completions (-2.3%) are small and both intervals include 0.
+- **QB passing TDs in the heat.** At 80+F the temperature table further down shows +9.6% [0.3, 18.9] against 41-79F games. The interval barely clears 0 and there is no supporting move in QB passing yards (+1.5% [-2.4, 5.4]), so I treat it as noise.
+- **A dome boost.** Indoor games compared with calm outdoor games show nothing meeting the bar. The largest effect with an interval that excludes 0 was WR/TE receiving yards at +3.7% (interval 1.4 to 6.1). RB receiving yards are +3.9% but with an interval of -1.2 to 9.1.
+
+```{python}
+#| label: tbl-indoor
+#| tbl-cap: "Indoor games (882) versus calm outdoor games, all stats."
+res_in = resindoor.copy()
+res_in["verdict"] = [verdict(r.delta_pct, r.ci95_low, r.ci95_high, n_games["Indoor"])
+                     for r in res_in.itertuples()]
+pd.DataFrame({
+    "Stat": res_in["market"],
+    "Delta (%)": res_in["delta_pct"].map(one),
+    "95% CI": [interval(a, b) for a, b in zip(res_in["ci95_low"], res_in["ci95_high"])],
+    "Verdict": res_in["verdict"],
+}).set_index("Stat")
+```
+
+## Is it just weak offenses playing in wind?
+
+One reasonable objection: windy games might be skewed toward low-scoring teams. The leave-one-out baseline already adjusts for each player's own level, but as an extra check I restricted both the windy and calm groups to games where both teams' season points per game fall in the middle 50% of team-seasons (19.7 to 25.9 points per game).
+
+```{python}
+#| label: confounder
+# Both teams' season points per game must fall in the middle 50% of team-seasons.
+home = games[["season", "home_team", "home_score"]].set_axis(["season", "team", "pts"], axis=1)
+away = games[["season", "away_team", "away_score"]].set_axis(["season", "team", "pts"], axis=1)
+team_ppg = (pd.concat([home, away]).groupby(["season", "team"])["pts"].mean()
+            .rename("ppg").reset_index())
+ppg_sorted = np.sort(team_ppg["ppg"].to_numpy())
+lo_cut = float(ppg_sorted[int(len(ppg_sorted) * 0.25)])   # cut points at sorted index n/4
+hi_cut = float(ppg_sorted[int(len(ppg_sorted) * 0.75)])   # and 3n/4, no interpolation
+ppg = team_ppg.set_index(["season", "team"])["ppg"]
+home_ppg = ppg.reindex(list(zip(games["season"], games["home_team"]))).to_numpy()
+away_ppg = ppg.reindex(list(zip(games["season"], games["away_team"]))).to_numpy()
+mid_ok = ((home_ppg >= lo_cut) & (home_ppg <= hi_cut)
+          & (away_ppg >= lo_cut) & (away_ppg <= hi_cut))
+mid_ids = set(games.loc[mid_ok, "game_id"])
+
+mid_wind = lambda d: WIND["15+"](d) & d["game_id"].isin(mid_ids)
+mid_calm = lambda d: WIND["calm"](d) & d["game_id"].isin(mid_ids)
+n_mid_wind = int((WIND["15+"](games) & games["game_id"].isin(mid_ids)).sum())
+n_mid_calm = int((WIND["calm"](games) & games["game_id"].isin(mid_ids)).sum())
+print(f"middle 50% of team-seasons: {lo_cut:.1f} to {hi_cut:.1f} points per game")
+print(f"{n_mid_wind} windy games vs {n_mid_calm} calm games")
+
+resmid = comparison(mid_wind, mid_calm)
+```
+
+```{python}
+#| label: tbl-mid
+#| tbl-cap: "Wind 15+ mph versus calm, both restricted to games between mid-scoring teams (45 windy games, 336 calm games)."
+mid_markets = ["QB passing yards", "QB completions", "WR/TE receiving yards",
+               "WR/TE receptions", "K kicking points", "K FG made"]
+mid = resmid.set_index("market").loc[mid_markets]
+pd.DataFrame({
+    "Delta (%)": mid["delta_pct"].map(one),
+    "95% CI": [interval(a, b) for a, b in zip(mid["ci95_low"], mid["ci95_high"])],
+}, index=pd.Index(mid_markets, name="Stat"))
+```
+
+That leaves 45 windy games against 336 calm games. The direction matches the full sample in every row. The point estimates are larger than in the full sample for QB passing yards, WR/TE receiving yards, WR/TE receptions, K kicking points and K FG made, and smaller for QB completions (-5.7% against -7.6%). With 45 games it cannot meet my bar, so it is supporting evidence, not proof.
+
+## Temperature
+
+Compared with 41-79F outdoor games:
+
+```{python}
+#| label: temperature
+rest = {}
+for name in ["26-40", "<=25", "80+"]:
+    rest[name] = comparison(TEMP[name], TEMP["41-79"])
+temp_effects = pd.concat([r.assign(bucket=name) for name, r in rest.items()], ignore_index=True)
+temp_games = {"26-40": n_games["Temp 26-40F"], "<=25": n_games["Temp <=25F"],
+              "80+": n_games["Temp 80+F"]}
+
+```
+
+```{python}
+#| label: tbl-temp
+#| tbl-cap: "Delta vs 41-79F outdoor games, with 95% intervals."
+temp_markets = ["QB passing yards", "QB completions", "QB passing TDs", "RB rush yards",
+                "RB carries", "WR/TE receptions", "WR/TE receiving yards",
+                "K FG made", "K kicking points"]
+cells = {}
+for name in ["26-40", "<=25", "80+"]:
+    r = rest[name].set_index("market")
+    cells[f"{name} F ({temp_games[name]} games)"] = [
+        f"{one(r.loc[m, 'delta_pct'])} {interval(r.loc[m, 'ci95_low'], r.loc[m, 'ci95_high'])}"
+        for m in temp_markets]
+pd.DataFrame(cells, index=pd.Index(temp_markets, name="Stat"))
+```
+
+Kickers in 26-40F (291 games) show field goals made 13.1% below their norm [-20.1, -6.1] and kicking points 8.7% below [-13.1, -4.4]. QB passing yards at 26-40F are -3.4% [-7.2, 0.4], not distinguishable from zero.
+
+At 25F or below there are only 55 games. The signs for WR/TE receptions and QB completions are consistent with the wind results (WR/TE receptions -8.5%, QB completions -8.4%), but the sample is too small to quote as a tier.
+
+Running backs show +7.3% rushing yards [2.0, 12.5] and +5.8% carries at 26-40F. That technically meets the bar, but it appears only in that one bucket and most likely reflects game script (teams protecting leads in cold venues), so I do not read it as a weather effect.
+
+```{python}
+#| label: fig-temp
+#| column: page
+#| fig-dpi: 200
+#| fig-cap: "Kicker field goals made and kicking points by outdoor temperature, relative to 41-79F games. Points are the mean difference in effect, bars are 95% game-clustered intervals, the grey band is plus or minus 5%, and the hollow point marks the 25F-or-below bucket, which has only 55 games."
+order = ["<=25", "26-40", "80+"]
+labels = [f"{b} F\n({temp_games[b]})" for b in order]
+x = np.arange(len(order))
+
+fig, axes = plt.subplots(1, 2, figsize=(9, 4), sharey=True)
+for ax, market in zip(axes, ["K FG made", "K kicking points"]):
+    sub = (temp_effects[temp_effects["market"] == market]
+           .set_index("bucket").loc[order])
+    ax.axhspan(-5, 5, color="0.92", zorder=0)
+    ax.axhline(0, color="0.4", linewidth=0.8, zorder=1)
+    ax.errorbar(x, sub["delta_pct"],
+                yerr=[sub["delta_pct"] - sub["ci95_low"], sub["ci95_high"] - sub["delta_pct"]],
+                fmt="o", color="#1f4e79", capsize=3, zorder=2)
+    ax.plot(x[0], sub["delta_pct"].iloc[0], "o", markerfacecolor="white",
+            markeredgecolor="#1f4e79", zorder=3)
+    ax.set_title(market, fontsize=10)
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=8)
+fig.supxlabel("Temperature bucket (games in parentheses)")
+fig.supylabel("Difference vs 41-79F games (%)")
+fig.tight_layout()
+plt.show()
+```
+
+## Limitations
+
+- Recorded game-time wind and temperature are not forecasts. A forecast made days earlier is noisier, so any use based on forecasts will see a weaker real effect.
+- No precipitation, wind direction or gusts.
+- Player-games exist only when nflverse has a stat row, so baselines skew slightly toward active games.
+- The baseline is a season mean and the over rate uses an x.5 proxy threshold, not real posted lines of any kind. Over rates are not true hit rates.
+- Season baselines include games played in weather, a small contamination for players who play outdoors in cold and wind.
+- No injury or quarterback-change adjustment, and the opposing defense is not modeled.
+- 126 comparisons means some false positives remain.
+- The mid-scoring control has only 45 windy games.
+- 2025 is treated as a complete season.
+- Most of the per-stat minimum baselines (everything except QB passing yards, WR/TE receiving yards and K FG made) were not documented in my original notes, so I recovered them by searching for the values that reproduce my earlier published tables. They do not change the headline results, but they are choices, and they are all in the `MARKETS` table above.
+
+## Reproducing this
+
+Everything above runs from public nflverse URLs, with only numpy, pandas and matplotlib. The numbers in this post come from nflverse data read on 2 December 2026. nflverse occasionally revises earlier seasons, so a rerun at a later date can move a decimal. A standalone script version, the result tables as CSV files and a comparison script live at <https://github.com/smartprophq/nfl-wind-props-backtest>.
+
+## Data credit
+
+Data from [nflverse](https://nflverse.com/) (CC BY 4.0). nflverse did not review or endorse this analysis.
+
+Harrison Spielman builds [SmartProp.net](https://smartprop.net/), a free NFL and NHL player-prop research site.
+
+<!-- Keep this section so readers can reproduce your results. -->
+
+::: {.callout-note collapse="true"}
+## Session info
+
+Package versions used to render this post.
+
+```{python}
+#| label: session-info
+#| echo: false
+import sys
+import importlib.metadata as md
+
+print(sys.version)
+for pkg in ["numpy", "pandas", "matplotlib"]:  # the packages your post uses
+    print(pkg, md.version(pkg))
+```
+:::
