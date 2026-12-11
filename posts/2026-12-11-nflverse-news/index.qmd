@@ -26,8 +26,8 @@ The nflverse has no place for news that spans several packages. Every package ha
 its own `NEWS.md`, but most of what we did in the last two months touches several
 packages and the data behind them at once. So here is a round-up.
 
-It was a lot: since mid-October, the two of us merged more than 180 pull requests
-with about 620 commits in 25 nflverse repositories. The short version:
+It was a lot: since mid-October, the two of us merged more than 190 pull requests
+with about 630 commits in 25 nflverse repositories. The short version:
 
 - nflfastR has new **expected points, win probability, field goal and expected
   dropback models**, and nfl4th has new models for every option on 4th down.
