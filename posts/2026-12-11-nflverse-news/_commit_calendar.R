@@ -8,6 +8,12 @@
 #
 # Daily counts of non-merge commits by mrcaseb and guga31bb in all nflverse
 # repositories (GitHub commit search) are in _commits.csv.
+# To refresh it before publishing (and move `to` below to the new end date):
+#   for u in mrcaseb guga31bb; do gh search commits --owner nflverse --author $u \
+#     --author-date ">=2026-10-10" --limit 1000 --json commit; done |
+#     jq -r ".[] | select(.commit.message | startswith(\"Merge\") | not) |
+#       .commit.author.date[:10]" | sort | uniq -c |
+#     awk 'BEGIN{print "date,commits"} {print $2","$1}' > _commits.csv
 # Run from the project root:
 #   Rscript posts/2026-12-11-nflverse-news/_commit_calendar.R
 
@@ -44,6 +50,8 @@ css_vars <- function(t) {
 
 calendar_svg <- function(width, height, mode = c("auto", "dark")) {
   mode <- match.arg(mode)
+  # Rounded down to the hundred below, e.g. ">600 commits" for 610
+  shown <- (sum(days$n) - 1L) %/% 100L * 100L
   pitch <- 36
   tile <- 30
   ncol <- max(days$col) + 1L
@@ -59,8 +67,8 @@ calendar_svg <- function(width, height, mode = c("auto", "dark")) {
   el <- character()
   add <- function(...) el <<- c(el, sprintf(...))
 
-  add('<text x="%.1f" y="%.1f" class="t" font-size="46" font-weight="700">%d commits</text>',
-    x0, y0 + 42, sum(days$n))
+  add('<text x="%.1f" y="%.1f" class="t" font-size="46" font-weight="700">&gt;%d commits</text>',
+    x0, y0 + 42, shown)
   add('<text x="%.1f" y="%.1f" class="m" font-size="18">to nflverse, Oct 10 to Dec 11, 2026</text>',
     x0, y0 + 74)
 
@@ -103,8 +111,8 @@ calendar_svg <- function(width, height, mode = c("auto", "dark")) {
     paste(sprintf(".l%d{fill:var(--l%d)}", 0:4, 0:4), collapse = "")
   )
   paste0(
-    sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="Calendar of %d commits to nflverse repositories by day, October 10 to December 11, 2026">',
-      width, height, width, height, sum(days$n)),
+    sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="Calendar of more than %d commits to nflverse repositories by day, October 10 to December 11, 2026">',
+      width, height, width, height, shown),
     "<style>", style, "</style>",
     sprintf('<rect class="bg" width="%d" height="%d"/>', width, height),
     paste(el, collapse = ""),
