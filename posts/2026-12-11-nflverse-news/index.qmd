@@ -174,10 +174,13 @@ Among the fixes of the last weeks:
 
 ### Officials and snap counts
 
-- **Officials** are now built from the NFL game books
-  ([nflverse-rosters#106](https://github.com/nflverse/nflverse-rosters/pull/106)).
-  They go back to 2001 instead of 2015, use the nflverse `game_id`, include replay
-  officials, and have a new, stable `official_id` (`OFF0001`). This breaks joins
+- **Officials**: the source of our officials data died during week 1 of this
+  season, so the data stopped updating after the first week. In December we
+  rebuilt them from the NFL game books
+  ([nflverse-rosters#106](https://github.com/nflverse/nflverse-rosters/pull/106)),
+  and the new data are better than before: they go back to 2001 instead of 2015,
+  use the nflverse `game_id`, include replay officials, have a new, stable
+  `official_id` (`OFF0001`), and update daily again. This breaks joins
   on the old IDs on purpose. `load_officials()` in nflreadr and nflreadpy is
   updated.
 - **Snap counts** are now also built from the NFL game books. They are published
