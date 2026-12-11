@@ -7,6 +7,9 @@ $body-secondary-color: #9198a1;
 $link-color: #58a6ff;
 $code-block-bg: #161b22;
 $code-color: #ff7b72;
+// Code blocks without a language get no syntax highlighting and would keep
+// Bootstrap's black `pre` text.
+$pre-color: $body-color;
 $border-color: #30363d;
 $navbar-bg: #161b22;
 $light: #161b22;
