@@ -10,7 +10,9 @@ author:
   - name: Ben Baldwin
     url: https://github.com/guga31bb
 date: 2026-12-11
-image: commits.png
+image: commits.svg
+open-graph:
+  image: commits.png
 categories:
   - nflverse news
   - nflfastR
