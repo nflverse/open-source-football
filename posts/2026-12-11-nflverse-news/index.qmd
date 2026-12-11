@@ -195,6 +195,13 @@ Among the fixes of the last weeks:
   Snap counts gave more players their PFR ID, and 10 players who only had a
   placeholder ID got their real `gsis_id` from the NGS data
   ([nflverse-players#41](https://github.com/nflverse/nflverse-players/pull/41)).
+- Manual fixes of the players data are now short records in a patch file, like
+  the play-by-play patches of nflfastR: each one names the player, the value and
+  a reason, and a check reports patches that are no longer needed
+  ([nflverse-players#50](https://github.com/nflverse/nflverse-players/pull/50)).
+  The first patches correct the birth dates of four players, including Sauce
+  Gardner, which the NFL rosters list with two different years
+  ([nflverse-players#52](https://github.com/nflverse/nflverse-players/pull/52)).
 - The rosters now take their player IDs from the players data, and all released
   season and weekly rosters since 1999 were repaired
   ([nflverse-rosters#107](https://github.com/nflverse/nflverse-rosters/pull/107)).
