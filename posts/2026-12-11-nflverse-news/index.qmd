@@ -1,0 +1,371 @@
+---
+title: "nflverse: what's new in late 2026"
+description: |
+  New EP, win probability and 4th down models, a lot of fixed data, much faster
+  packages, playoff clinching scenarios and a status page for all our data.
+  A round-up of two busy months.
+author:
+  - name: Sebastian Carl
+    url: https://mrcaseb.com
+  - name: Ben Baldwin
+    url: https://github.com/guga31bb
+date: 2026-12-11
+categories:
+  - nflverse news
+  - nflfastR
+  - nfl4th
+  - nflseedR
+draft: true
+---
+
+<!-- TODO before publishing: CRAN versions and dates of nflfastR, nflseedR and nfl4th. -->
+
+The nflverse has no place for news that spans several packages. Every package has
+its own `NEWS.md`, but most of what we did in the last two months touches several
+packages and the data behind them at once. So here is a round-up.
+
+It was a lot: since mid-October, the two of us merged more than 170 pull requests
+with about 600 commits in 25 nflverse repositories. The short version:
+
+- nflfastR has new **expected points, win probability, field goal and expected
+  dropback models**, and nfl4th has new models for every option on 4th down.
+- We **fixed many errors** in the play-by-play data, and you can now report single
+  errors of the raw data in a way that we can fix with one line of a data file.
+- nflfastR and nflseedR are **many times faster** and need far fewer dependencies.
+- nflseedR can tell you **which teams have clinched** a playoff spot.
+- All data workflows got new infrastructure, one place that schedules them, and a
+  public [**status page**](https://status.nflverse.com) that shows when your data
+  update.
+
+The new versions of nflfastR, nflseedR and nfl4th will be on CRAN soon. Until
+then, you can install the development versions from our
+[r-universe](https://nflverse.r-universe.dev), which has binaries for Windows and
+macOS, so you don't need to compile nflseedR's C++ code:
+
+```r
+install.packages(
+  c("nflfastR", "nflseedR", "nfl4th"),
+  repos = c("https://nflverse.r-universe.dev", getOption("repos"))
+)
+```
+
+You don't need to install anything to get the new models in the data: all
+play-by-play data since 2001 that you load with `nflreadr::load_pbp()` were rebuilt
+with them.
+
+## New models
+
+### Expected points
+
+Ben rebuilt the EP model, and with it `ep`, the next score probabilities, `epa`,
+`success` and everything derived from them
+([nflfastR#644](https://github.com/nflverse/nflfastR/pull/644)).
+
+- `ep` is now the value of a game state for an *average* team. Good teams reach
+  the red zone more often and bad teams face more 3rd and longs, so the previous
+  model's `ep` partly reflected *who* gets to a state.
+- The model changes smoothly with yard line, distance and clock instead of in
+  steps, has its own era for the seasons since 2022, and overrates 3rd and long
+  deep in a team's own end much less.
+- A score is no longer a fixed 7, 3 or 2 points. It is valued net of the expected
+  points of the possession that follows, i.e. the other team's kickoff under the
+  kickoff rules of that season
+  ([nflfastR#618](https://github.com/nflverse/nflfastR/pull/618)). That makes `ep`
+  about 0.26 points lower on average (0.41 since the new kickoff rules of 2024).
+- A two point try is valued by where it starts: it succeeds 58% of the time from
+  the 1 and 20% from the 6 or further, instead of always 49%.
+
+For EPA, the changes are small. On 312 random games from 2001 to 2026, the
+average `epa` is unchanged, a team's EPA per play in a game moves by about 0.02,
+and `success` changes on 3% of plays. If you have built something on EPA, your
+conclusions should hold.
+
+### Win probability
+
+The regulation win probability model with the Vegas line (`vegas_wp`) is new
+([nflfastR#625](https://github.com/nflverse/nflfastR/pull/625)). It is better
+calibrated out of sample, changes smoothly with the clock, no longer drops after a
+touchdown or jumps on punts, and handles the end of each half much better: field
+goal range, timeouts, kneel downs, last-second kicks and ties. A play's `vegas_wp`
+moves by 1.7 percentage points on average.
+
+The overtime model was rebuilt from scratch
+([nflfastR#617](https://github.com/nflverse/nflfastR/pull/617)). It models how the
+current drive ends, knows the overtime rules and period length of every season, and
+values a tie as half a win. Overtime plays change much more than regulation plays:
+`wp` moves by 9 percentage points on average.
+
+We also fixed `air_wpa` and `yac_wpa`, which were essentially unrelated to air
+yards, and an overtime possession counter that treated timeouts as a change of
+possession.
+
+### Field goals and expected dropbacks
+
+- A new field goal model, built like the one in nfl4th, no longer understates
+  today's kickers from 45+ yards. It is used in `ep`, `wp` and `vegas_wp`.
+- The expected dropback model (`xpass` and `pass_oe`) only uses the game situation
+  now, no longer the pregame line, win probability, roof or home field, so
+  `pass_oe` compares a team with the league in the same situation
+  ([nflfastR#636](https://github.com/nflverse/nflfastR/pull/636)). Both variables
+  are now also available for 2001 to 2005.
+
+### 4th downs
+
+nfl4th got the biggest overhaul since its release
+([nfl4th#63](https://github.com/nflverse/nfl4th/pull/63),
+[nfl4th#64](https://github.com/nflverse/nfl4th/pull/64)). Every model behind a
+recommendation is new:
+
+- **Win probability** after the decision follows the recipe of nflfastR's new
+  `vegas_wp`, including its end of half and end of game logic.
+- **Going for it**: the old model jumped by several points of conversion
+  probability from one yard line to the next and underestimated recent 4th downs
+  (52% predicted vs. 57% actual since 2020). The new one is smooth, has eras, a
+  separate curve for late and desperate attempts, and knows that a failed attempt
+  can be returned for a touchdown.
+- **Punts**: smooth in the line of scrimmage and fit on the last 8 seasons.
+- **Field goals**: corrected for selection bias. Only teams confident in their
+  kicker try very long kicks, so the raw curve was too generous past about 52
+  yards.
+- **Overtime** decisions are supported, under every set of overtime rules.
+
+As a result, nfl4th recommends going for it more often: on 48% of 4th downs in
+weeks 1 to 9 of 2026 instead of 43%.
+
+New is also `add_4th_probs(bootstrap = TRUE)`. It values every play under 200
+refits of the models on resampled games, which tells you how sure a recommendation
+is: `boot_pct` is the share of fits that agree with the call, and `go_boost_lo` and
+`go_boost_hi` form an 80% interval of the gain from going for it.
+
+Ben also wrote an article for a general audience,
+[How nfl4th makes 4th down recommendations](https://www.nfl4th.com/articles/articles/how-nfl4th-works.html).
+It replaces the 2020 article in The Athletic as the description of the models, and
+checks the whole calculation out of sample on every 4th down since 2014.
+
+## Fixed and new data
+
+### Errors of the raw play-by-play data
+
+The raw data the NFL provides has errors, and until now fixing one meant
+game-specific code in the nflfastR parser. nflfastR now reads a patch file in
+which a fix is a short record: drop a play, drop a stat of a play, or set a value
+([nflfastR#646](https://github.com/nflverse/nflfastR/pull/646)). Patches are
+applied while a game is parsed, so EP, win probability and stats follow. If you
+find an error, see the
+[contributing guide](https://github.com/nflverse/nflfastR/blob/master/.github/CONTRIBUTING.md)
+for how to report or add a patch.
+
+Among the fixes of the last weeks:
+
+- The score of all Jacksonville home games of 2001 and 2002, where the raw data
+  credit every play to the visitors.
+- Plays that the raw data has twice (`2011_13_DET_NO`, where Drew Brees' line is
+  now 26 of 36 for 342 yards) or invented (`2011_10_DET_CHI`, including a sack of
+  Matthew Stafford that never happened).
+- The kickoff time of 50 games from 2006 to 2014 that had none or one on the next
+  day, taken from the NFL game books.
+- 2,431 extra points of 2003 and 2004 that were typed as `no_play`.
+- 405 kneel downs and 111 spikes that weren't found because of unusual wordings.
+- Drive and series numbers in 66 games with recovered kickoffs, and the results of
+  drives and series that ran into the end of a half.
+
+### Officials and snap counts
+
+- **Officials** are now built from the NFL game books
+  ([nflverse-rosters#106](https://github.com/nflverse/nflverse-rosters/pull/106)).
+  They go back to 2001 instead of 2015, use the nflverse `game_id`, include replay
+  officials, and have a new, stable `official_id` (`OFF0001`). This breaks joins
+  on the old IDs on purpose. `load_officials()` in nflreadr and nflreadpy is
+  updated.
+- **Snap counts** are now also built from the NFL game books. They are published
+  next to the current snap counts for now; we plan to switch in the offseason.
+
+### Players and other data
+
+- The PFR and ESPN IDs of the players data are matched again on every update and
+  checked for plausibility, instead of being matched once and never revisited.
+  About 1,640 missing roster players were added, and a release is blocked if a
+  check fails
+  ([nflverse-players#34](https://github.com/nflverse/nflverse-players/pull/34)).
+- PFR's season level advanced stats hadn't updated since early October. They do
+  again ([nflverse-pfr#47](https://github.com/nflverse/nflverse-pfr/pull/47)).
+
+## Faster packages
+
+| Function | Faster by | Pull request |
+|---|---|---|
+| `nflfastR::build_nflfastR_pbp()` | 5 to 8 times, 45% less memory | [nflfastR#622](https://github.com/nflverse/nflfastR/pull/622) |
+| `nflfastR::calculate_stats()` | 9 to 30 times | [nflfastR#631](https://github.com/nflverse/nflfastR/pull/631) |
+| `nflfastR::calculate_series_conversion_rates()` | about 35 times | [nflfastR#634](https://github.com/nflverse/nflfastR/pull/634) |
+| `nflseedR::nfl_standings()` | 18 to 46 times | [nflseedR#67](https://github.com/nflverse/nflseedR/pull/67) |
+| `nflseedR::nfl_simulations()` | 2 to 21 times | [nflseedR#68](https://github.com/nflverse/nflseedR/pull/68) |
+| `nfl4th::add_4th_probs()` | about 4 times | [nfl4th#64](https://github.com/nflverse/nfl4th/pull/64) |
+
+The output is unchanged in all of them, except that `nfl_standings()` now follows
+the NFL tiebreaking rules more closely and no longer gets stuck when many teams
+are tied for draft picks.
+
+The two packages got faster in different ways, because their slow parts were
+different.
+
+**nflseedR: a C++ engine.** Standings are a lot of small, sequential decisions:
+each tiebreaking step looks at a handful of teams, picks one, and starts over.
+In R, every simulated season meant thousands of tiny grouped operations on the
+full table, although a season has only 32 teams. That kind of work doesn't
+vectorize, so we moved it to C++
+([nflseedR#67](https://github.com/nflverse/nflseedR/pull/67)): the new engine
+handles one season at a time with fixed-size arrays and exact integer ratios
+for win percentages. 10,000 simulated seasons now take about 0.1 seconds in the
+engine itself.
+
+We chose C++ (with cpp11) over Rust because of CRAN. Every R installation that
+can build packages from source already has a C++ compiler. Rust needs cargo and
+rustc as an additional system requirement, all crates have to be bundled with
+the package, and CRAN
+[asks](https://cran.r-project.org/web/packages/using_rust.html) Rust packages to
+work with the often years-old Rust versions of its Linux check machines. C++ paid
+off a second time later: with Emscripten, the same engine compiles to
+WebAssembly and runs in a browser (more on that [below](#who-has-clinched)).
+
+**nflfastR: idiomatic data.table.** Here, the time went into R code that
+copied the whole table (about 450 columns) many times, ran the same regular
+expressions several times, and evaluated the same model inputs again and again.
+Rewriting this with data.table
+([nflfastR#622](https://github.com/nflverse/nflfastR/pull/622),
+[nflfastR#631](https://github.com/nflverse/nflfastR/pull/631)) removed that
+waste: one table is changed by reference through the whole build, steps copy
+only the columns they need, and every unique value is computed once. C++
+wouldn't have helped much more. The expensive parts already run in compiled
+code (xgboost for the models, stringi for the regular expressions), and porting
+the loop over games would have lost the parallel processing with future. Just as
+important, the parser is where most bug fixes happen, often with help from
+users, and data.table code stays readable for R users.
+
+The packages also got lighter: nflfastR no longer depends on dplyr, janitor,
+stringr, tibble and tidyr, and nfl4th dropped nflfastR, dplyr, janitor, mgcv,
+purrr, rlang, stringr and tidyr. `nflfastR::calculate_standings()` is now defunct;
+please use `nflseedR::nfl_standings()`.
+
+nflplotR 1.7.1 and 1.7.2 are already on CRAN, with updates for S7 1.0 and smaller
+player headshots. The development version embeds smaller team logos in gt tables,
+which makes rendered tables much lighter, and gives headshots alt text.
+
+## Who has clinched?
+
+nflseedR has a new experimental function, `nfl_clinching_status()`
+([nflseedR#71](https://github.com/nflverse/nflseedR/pull/71)). For every team it
+says whether the team has clinched, is still alive in, or has been eliminated from
+the division title, a playoff berth and the No. 1 seed, given the games played so
+far.
+
+```r
+games <- nflreadr::load_schedules(2026)
+nflseedR::nfl_clinching_status(games)
+```
+
+Every answer is proven: either no results of the remaining games can change it,
+or the function finds results that do, and it can return them as scenarios. It
+agrees with the NFL's official clinching flags in every week from 2006 to 2025 and
+finds every clinch and elimination in the same week as the NFL.
+
+You don't need R to try it. The clinching engine also runs in the browser as
+WebAssembly, and that's what powers
+[What if? NFL Clinching Scenarios](https://nfl-what-if.mrcaseb.com): pick the
+results of the remaining games and see right away which teams clinch or are
+eliminated, and how the standings look with your picks.
+
+## Infrastructure
+
+Most of this is invisible, but it is why the data update reliably.
+
+- **Shared actions and a prebuilt image.** All data repositories now use the
+  shared GitHub Actions of [nflverse/actions](https://github.com/nflverse/actions)
+  and a Docker image with R and our packages preinstalled. A new image is only
+  used once it passed tests, including a check of every repository that uses it.
+- **Short-lived tokens.** Workflows no longer use long-lived personal access
+  tokens. They get tokens of an nflverse GitHub App that last at most an hour and
+  only cover the repositories and permissions a step needs.
+- **Fewer failed uploads.** Large rebuilds used to run into GitHub's rate limits.
+  Uploads now wait and retry the missing files only, and a full rebuild of the
+  play-by-play data needs half as many jobs.
+- **Triggers in one place.** GitHub's own workflow schedules are unreliable: they
+  often start 30 to 60 minutes late, and some starts are dropped without a trace.
+  For data that should update right after a game, that doesn't work. So our data
+  workflows are no longer started by their own schedules but by a single crontab
+  on a private server, which starts them through the GitHub API.
+
+### Update schedule and status page
+
+A crontab on a private server has a downside: nobody else can see it. So every 15
+minutes, the server publishes the nflverse part of its crontab to the file
+[`crontab`](https://github.com/nflverse/actions/blob/droplet-crontab/crontab) on
+the `droplet-crontab` branch of nflverse/actions. It only publishes lines that start
+a workflow of an nflverse repository, each with a short comment saying what it
+updates, for example:
+
+```
+# play-by-play + player/team stats: early Sunday games
+0 17 * 9-12,1,2 0 gh workflow run update_data.yaml -R nflverse/nflverse-pbp
+```
+
+That file is the single source of truth for when our data update, and the
+[status page](https://status.nflverse.com) is built from it, every hour:
+
+- The [update schedule](https://status.nflverse.com/#schedule) lists every
+  workflow with the data it updates and when it runs, in words ("Sundays at
+  17:00 · Sep–Feb · early Sunday games" in New York time) or in your own time zone, with the next run
+  and a 7-day overview. If you've ever wondered when new play-by-play data
+  arrives on a Sunday, this is the answer.
+- The page compares the recent runs of each workflow with the starts the crontab
+  promises. A run that fails, or a scheduled start that didn't happen, is flagged.
+  This catches what GitHub can't see: if the server doesn't start a workflow,
+  there is no failed run, just data that silently stop updating.
+- It also shows when each data release was last updated.
+- If a workflow starts failing, or misses enough starts that the data go stale,
+  the page posts to our Discord, and again once it works.
+
+### Open Source Football
+
+Open Source Football itself moved from distill to Quarto. Posts render once on
+the author's machine and are stored with their results, and there are templates
+for R and Python posts. See the
+[contributing guide](../../contributing.qmd)
+if you'd like to write one.
+
+## Working with coding agents
+
+Most of this work was done together with coding agents. Some notes from our
+experience:
+
+- **A solid code base matters.** Agents do good work in a code base with clear
+  structure, documentation and tests, and they copy what they find, good or bad.
+  The better the starting point, the better the result.
+- **Tests first.** For the big rewrites, we first wrote a test of the output and
+  only then changed the code. The rewrite of the nflfastR parser was checked
+  against about 100 games chosen to reach every branch of the parser
+  ([nflfastR#621](https://github.com/nflverse/nflfastR/pull/621)), and the rewrite
+  of `calculate_stats()` against full seasons
+  ([nflfastR#630](https://github.com/nflverse/nflfastR/pull/630)). This lets the
+  agent check its own work as it goes, and it increases our trust in the result
+  enormously: "the output is unchanged" is something a test shows, not something
+  we have to take on faith.
+- **Rules for the repository.** nflfastR and nflseedR have an `AGENTS.md` with
+  rules for agents: how to run and write tests, what never to do (e.g. update the
+  expected output just to make a test pass), and notes on the non-obvious parts of
+  the code.
+- **Plan big changes first.** For anything big, we had the agent write a plan
+  before any code, discussed and corrected it, and then worked through it step by
+  step in small pull requests.
+
+## What's next
+
+- CRAN releases of nflfastR, nflseedR and nfl4th.
+- Switching snap counts to the game books in the offseason.
+- More fixes of the raw data. If you find an error, please open an issue in the
+  [nflfastR repository](https://github.com/nflverse/nflfastR/issues).
+
+Many of these changes started with an issue. In these two months, our work fixed
+24 issues reported by 18 people, among them [nflfastR#48](https://github.com/nflverse/nflfastR/issues/48) from 2020, which asked
+for two point tries valued by where they start. Thank you to everyone who
+reported an issue, contributed or helped with this work: [\@ahmed-cheema](https://github.com/ahmed-cheema), [\@aidanvyas](https://github.com/aidanvyas), [\@ak47twq](https://github.com/ak47twq), [\@andydarknessb](https://github.com/andydarknessb), [\@BlaineCowen](https://github.com/BlaineCowen), [\@heygrady](https://github.com/heygrady), [\@ian-weaver](https://github.com/ian-weaver), [\@IMLOwl](https://github.com/IMLOwl), [\@jdpretorius123](https://github.com/jdpretorius123), [\@JoeMarino2021](https://github.com/JoeMarino2021), [\@johnpholden](https://github.com/johnpholden), [\@Josh-TX](https://github.com/Josh-TX), [\@kbannon77](https://github.com/kbannon77), [\@kcTodd](https://github.com/kcTodd), [\@naymikm](https://github.com/naymikm), [\@RAMitchell](https://github.com/RAMitchell), [\@smartprophq](https://github.com/smartprophq), [\@t-kalinowski](https://github.com/t-kalinowski), [\@tanho63](https://github.com/tanho63), [\@TheMathNinja](https://github.com/TheMathNinja), and [\@yiannimercer](https://github.com/yiannimercer). Questions and feedback are
+welcome on [Discord](https://discord.com/invite/5Er2FBnnQa).
