@@ -1,0 +1,23 @@
+<script>
+// Images that come in a light and a dark version (e.g. a post's preview image
+// "preview-light.svg" next to "preview-dark.svg") follow the site's light/dark
+// toggle. Quarto marks the active mode with the class quarto-light or
+// quarto-dark on <body>.
+(function () {
+  const pattern = /-(light|dark)(\.[a-z]+)$/i;
+  function update() {
+    const mode = document.body.classList.contains("quarto-dark") ? "dark" : "light";
+    document.querySelectorAll("img").forEach(function (img) {
+      const src = img.getAttribute("src");
+      if (!src || !pattern.test(src)) return;
+      const next = src.replace(pattern, "-" + mode + "$2");
+      if (next !== src) img.setAttribute("src", next);
+    });
+  }
+  update();
+  new MutationObserver(update).observe(document.body, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+})();
+</script>

@@ -51,6 +51,7 @@ format:
     code-copy: true
     code-overflow: scroll
     highlight-style: github
+    include-after-body: _includes/theme-images.html
 
 execute:
   # Posts are executed once by their author and the results are committed in

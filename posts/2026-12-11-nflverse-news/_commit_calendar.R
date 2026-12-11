@@ -1,7 +1,7 @@
 # Preview images of the post: commits as a GitHub-style contribution calendar.
 #
-# - commits.svg: home page card. Light by default, dark with
-#   prefers-color-scheme: dark. The content sits in a centered block of about
+# - commits-light.svg and commits-dark.svg: home page card. The site swaps
+#   them with the light/dark toggle (_includes/theme-images.html). The content sits in a centered block of about
 #   0.8:1 on a 3.5:1 canvas, so the card's `object-fit: cover` (180px high, 0.9:1
 #   to 2.8:1 wide depending on the screen) never crops it.
 # - commits.png: social media preview (og:image), the dark variant at 1.91:1.
@@ -48,7 +48,7 @@ css_vars <- function(t) {
   paste(sprintf("--%s:%s;", names(t), t), collapse = "")
 }
 
-calendar_svg <- function(width, height, mode = c("auto", "dark")) {
+calendar_svg <- function(width, height, mode = c("light", "dark")) {
   mode <- match.arg(mode)
   # Rounded down to the hundred below, e.g. ">600 commits" for 610
   shown <- (sum(days$n) - 1L) %/% 100L * 100L
@@ -98,12 +98,7 @@ calendar_svg <- function(width, height, mode = c("auto", "dark")) {
   add('<text x="%.1f" y="%.1f" class="m" font-size="14">More</text>',
     lx + 5 * (lt + 4) + 2, ly + 15)
 
-  vars <- if (mode == "dark") {
-    sprintf("svg{%s}", css_vars(theme$dark))
-  } else {
-    sprintf("svg{%s}@media (prefers-color-scheme: dark){svg{%s}}",
-      css_vars(theme$light), css_vars(theme$dark))
-  }
+  vars <- sprintf("svg{%s}", css_vars(theme[[mode]]))
   style <- paste0(
     vars,
     "text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif}",
@@ -121,7 +116,13 @@ calendar_svg <- function(width, height, mode = c("auto", "dark")) {
 }
 
 height <- 520
-writeLines(calendar_svg(round(height * 3.5), height, "auto"), file.path(post, "commits.svg"), sep = "")
+for (mode in c("light", "dark")) {
+  writeLines(
+    calendar_svg(round(height * 3.5), height, mode),
+    file.path(post, sprintf("commits-%s.svg", mode)),
+    sep = ""
+  )
+}
 
 # rsvg doesn't support CSS variables, so resolve them for the png.
 og <- calendar_svg(round(height * 1.91), height, "dark")
