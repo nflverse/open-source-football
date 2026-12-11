@@ -193,6 +193,11 @@ Among the fixes of the last weeks:
   About 1,640 missing roster players were added, and a release is blocked if a
   check fails
   ([nflverse-players#34](https://github.com/nflverse/nflverse-players/pull/34)).
+- The rosters now take their player IDs from the players data, and all released
+  season and weekly rosters since 1999 were repaired
+  ([nflverse-rosters#107](https://github.com/nflverse/nflverse-rosters/pull/107)).
+  This corrects IDs that belonged to other players and fills about 45,000 missing
+  PFR IDs.
 - PFR's season level advanced stats hadn't updated since early October. They do
   again ([nflverse-pfr#47](https://github.com/nflverse/nflverse-pfr/pull/47)).
 
@@ -371,7 +376,7 @@ experience:
   [nflfastR repository](https://github.com/nflverse/nflfastR/issues).
 
 Many of these changes started with an issue. In these two months, our work fixed
-27 issues reported by 20 people, among them [nflfastR#48](https://github.com/nflverse/nflfastR/issues/48) from 2020, which asked
+32 issues reported by 22 people, among them [nflfastR#48](https://github.com/nflverse/nflfastR/issues/48) from 2020, which asked
 for two point tries valued by where they start. Thank you to everyone who
-reported an issue, contributed or helped with this work: [\@ahmed-cheema](https://github.com/ahmed-cheema), [\@aidanvyas](https://github.com/aidanvyas), [\@ak47twq](https://github.com/ak47twq), [\@andydarknessb](https://github.com/andydarknessb), [\@BlaineCowen](https://github.com/BlaineCowen), [\@heygrady](https://github.com/heygrady), [\@ian-weaver](https://github.com/ian-weaver), [\@IMLOwl](https://github.com/IMLOwl), [\@jdpretorius123](https://github.com/jdpretorius123), [\@JoeMarino2021](https://github.com/JoeMarino2021), [\@johnpholden](https://github.com/johnpholden), [\@Josh-TX](https://github.com/Josh-TX), [\@kbannon77](https://github.com/kbannon77), [\@kcTodd](https://github.com/kcTodd), [\@naymikm](https://github.com/naymikm), [\@RAMitchell](https://github.com/RAMitchell), [\@rthomason](https://github.com/rthomason), [\@smartprophq](https://github.com/smartprophq), [\@t-kalinowski](https://github.com/t-kalinowski), [\@tanho63](https://github.com/tanho63), [\@TheMathNinja](https://github.com/TheMathNinja), [\@TwoZcoops](https://github.com/TwoZcoops), and [\@yiannimercer](https://github.com/yiannimercer). Questions and feedback are
+reported an issue, contributed or helped with this work: [\@ahmed-cheema](https://github.com/ahmed-cheema), [\@aidanvyas](https://github.com/aidanvyas), [\@ak47twq](https://github.com/ak47twq), [\@andydarknessb](https://github.com/andydarknessb), [\@BlaineCowen](https://github.com/BlaineCowen), [\@DaSkunk](https://github.com/DaSkunk), [\@heygrady](https://github.com/heygrady), [\@ian-weaver](https://github.com/ian-weaver), [\@IMLOwl](https://github.com/IMLOwl), [\@jdpretorius123](https://github.com/jdpretorius123), [\@JoeMarino2021](https://github.com/JoeMarino2021), [\@johnpholden](https://github.com/johnpholden), [\@Josh-TX](https://github.com/Josh-TX), [\@kbannon77](https://github.com/kbannon77), [\@kcTodd](https://github.com/kcTodd), [\@marvin3FF](https://github.com/marvin3FF), [\@naymikm](https://github.com/naymikm), [\@RAMitchell](https://github.com/RAMitchell), [\@rthomason](https://github.com/rthomason), [\@smartprophq](https://github.com/smartprophq), [\@t-kalinowski](https://github.com/t-kalinowski), [\@tanho63](https://github.com/tanho63), [\@TheMathNinja](https://github.com/TheMathNinja), [\@TwoZcoops](https://github.com/TwoZcoops), and [\@yiannimercer](https://github.com/yiannimercer). Questions and feedback are
 welcome on [Discord](https://discord.com/invite/5Er2FBnnQa).
