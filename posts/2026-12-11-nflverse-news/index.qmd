@@ -20,7 +20,7 @@ categories:
   - nflseedR
 ---
 
-<!-- TODO before publishing: CRAN versions and dates of nflfastR, nflseedR and nfl4th. -->
+<!-- TODO once nflfastR 7.0.0 is on CRAN: say so and drop the r-universe install. -->
 
 The nflverse has no place for news that spans several packages. Every package has
 its own `NEWS.md`, but most of what we did in the last two months touches several
@@ -39,14 +39,19 @@ with about 630 commits in 25 nflverse repositories. The short version:
   public [**status page**](https://status.nflverse.com) that shows when your data
   update.
 
-The new versions of nflfastR, nflseedR and nfl4th will be on CRAN soon. Until
-then, you can install the development versions from our
-[r-universe](https://nflverse.r-universe.dev), which has binaries for Windows and
-macOS, so you don't need to compile nflseedR's C++ code:
+nflseedR 2.1.0 and nfl4th 2.0.0 have been on CRAN since December 12:
+
+```r
+install.packages(c("nflseedR", "nfl4th"))
+```
+
+nflfastR 7.0.0 is submitted to CRAN and should be there shortly. Until then, you
+can install it from our [r-universe](https://nflverse.r-universe.dev), which has
+binaries for Windows and macOS:
 
 ```r
 install.packages(
-  c("nflfastR", "nflseedR", "nfl4th"),
+  "nflfastR",
   repos = c("https://nflverse.r-universe.dev", getOption("repos"))
 )
 ```
@@ -382,7 +387,6 @@ experience:
 
 ## What's next
 
-- CRAN releases of nflfastR, nflseedR and nfl4th.
 - Switching snap counts to the game books in the offseason.
 - More fixes of the raw data. If you find an error, please open an issue in the
   [nflfastR repository](https://github.com/nflverse/nflfastR/issues).
