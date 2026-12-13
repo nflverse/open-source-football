@@ -239,32 +239,12 @@ Here is what that means in seconds, compared with the previous CRAN versions
 nflfastR 6.0.0 and nflseedR 2.0.2, timed on a laptop with an Apple M2 chip,
 without parallel processing:
 
-```r
-library(nflfastR)
-library(nflseedR)
-
-# all 285 games of the 2025 season, raw data saved before with save_raw_pbp()
-ids <- nflreadr::load_schedules(2025)$game_id
-pbp <- build_nflfastR_pbp(ids, dir = "raw")  # 15 s (6.0.0: 150 s)
-
-# weekly stats of every player in the 2025 season
-# (plus about a second for downloading the players data the first time)
-calculate_stats(2025, "week", "player", "REG+POST", pbp = pbp)  # 0.3 s (6.0.0: 20 s)
-
-# standings with full tiebreakers of the 2025 season 10,000 times,
-# with a simulation counter instead of the season
-games <- nflreadr::load_schedules(2025)
-games <- games[rep(seq_len(nrow(games)), 10000), ]
-games$sim <- rep(1:10000, each = nrow(games) / 10000)
-games$season <- NULL
-nfl_standings(games)  # 0.25 s (2.0.2: 33 s)
-
-# 10,000 simulations of the rest of the 2026 season, including the playoffs
-nfl_simulations(nflreadr::load_schedules(2026), simulations = 10000)  # 1.3 s (2.0.2: 50 s)
-```
-
-That is 10 times faster for the play-by-play, 60 times for the stats, 130 times
-for the standings and almost 40 times for the simulations.
+| Task | Before | Now | Faster by |
+|---|---|---|---|
+| `build_nflfastR_pbp()`: all 285 games of the 2025 season, from saved raw data | 150 s | 15 s | 10 times |
+| `calculate_stats()`: weekly stats of every player in 2025 | 20 s | 0.3 s | 60 times |
+| `nfl_standings()`: the 2025 season 10,000 times, with full tiebreakers | 33 s | 0.25 s | 130 times |
+| `nfl_simulations()`: 10,000 simulations of the rest of the 2026 season | 50 s | 1.3 s | almost 40 times |
 
 ### Why they got faster
 
