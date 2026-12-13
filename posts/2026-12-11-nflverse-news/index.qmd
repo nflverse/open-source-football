@@ -9,7 +9,7 @@ author:
     url: https://mrcaseb.com
   - name: Ben Baldwin
     url: https://github.com/guga31bb
-date: 2026-12-11
+date: 2026-12-13
 image: commits-light.svg
 open-graph:
   image: commits.png
@@ -20,14 +20,12 @@ categories:
   - nflseedR
 ---
 
-<!-- TODO once nflfastR 7.0.0 is on CRAN: say so and drop the r-universe install. -->
-
 The nflverse has no place for news that spans several packages. Every package has
 its own `NEWS.md`, but most of what we did in the last two months touches several
 packages and the data behind them at once. So here is a round-up.
 
-It was a lot: since mid-October, the two of us merged more than 190 pull requests
-with about 630 commits in 25 nflverse repositories. The short version:
+It was a lot: since mid-October, the two of us merged more than 200 pull requests
+with about 670 commits in 25 nflverse repositories. The short version:
 
 - nflfastR has new **expected points, win probability, field goal and expected
   dropback models**, and nfl4th has new models for every option on 4th down.
@@ -39,21 +37,10 @@ with about 630 commits in 25 nflverse repositories. The short version:
   public [**status page**](https://status.nflverse.com) that shows when your data
   update.
 
-nflseedR 2.1.0 and nfl4th 2.0.0 have been on CRAN since December 12:
+nflfastR 7.0.0, nflseedR 2.1.0 and nfl4th 2.0.0 are on CRAN:
 
 ```r
-install.packages(c("nflseedR", "nfl4th"))
-```
-
-nflfastR 7.0.0 is submitted to CRAN and should be there shortly. Until then, you
-can install it from our [r-universe](https://nflverse.r-universe.dev), which has
-binaries for Windows and macOS:
-
-```r
-install.packages(
-  "nflfastR",
-  repos = c("https://nflverse.r-universe.dev", getOption("repos"))
-)
+install.packages(c("nflfastR", "nflseedR", "nfl4th"))
 ```
 
 You don't need to install anything to get the new models in the data: all
