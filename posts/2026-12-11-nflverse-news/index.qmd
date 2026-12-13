@@ -233,6 +233,35 @@ The output is unchanged in all of them, except that `nfl_standings()` now follow
 the NFL tiebreaking rules more closely and no longer gets stuck when many teams
 are tied for draft picks.
 
+### How fast is that?
+
+Here is what that means in seconds, timed on a laptop with an Apple M2 chip,
+without parallel processing:
+
+```r
+library(nflfastR)
+library(nflseedR)
+
+# all 285 games of the 2025 season, raw data saved before with save_raw_pbp()
+ids <- nflreadr::load_schedules(2025)$game_id
+pbp <- build_nflfastR_pbp(ids, dir = "raw")  # about 18 seconds
+
+# weekly stats of every player in the 2025 season
+# (plus about a second for downloading the players data the first time)
+calculate_stats(2025, "week", "player", "REG+POST", pbp = pbp)  # 0.3 seconds
+
+# standings of all 24 seasons since 2002, with full tiebreakers
+games <- nflreadr::load_schedules(2002:2025)
+teams <- c("away_team", "home_team")
+games[teams] <- lapply(games[teams], nflreadr::clean_team_abbrs)  # e.g. SD -> LAC
+nfl_standings(games)  # 0.005 seconds
+
+# 10,000 simulations of the rest of the 2026 season, including the playoffs
+nfl_simulations(nflreadr::load_schedules(2026), simulations = 10000)  # under 2 seconds
+```
+
+### Why they got faster
+
 The two packages got faster in different ways, because their slow parts were
 different.
 
