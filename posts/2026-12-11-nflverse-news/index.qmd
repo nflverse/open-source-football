@@ -220,33 +220,24 @@ Among the fixes of the last weeks:
 
 ## Faster packages
 
-| Function | Faster by | Pull request |
-|---|---|---|
-| `nflfastR::build_nflfastR_pbp()` | 5 to 8 times, 45% less memory | [nflfastR#622](https://github.com/nflverse/nflfastR/pull/622) |
-| `nflfastR::calculate_stats()` | 9 to 30 times | [nflfastR#631](https://github.com/nflverse/nflfastR/pull/631) |
-| `nflfastR::calculate_series_conversion_rates()` | about 35 times | [nflfastR#634](https://github.com/nflverse/nflfastR/pull/634) |
-| `nflseedR::nfl_standings()` | 18 to 46 times | [nflseedR#67](https://github.com/nflverse/nflseedR/pull/67) |
-| `nflseedR::nfl_simulations()` | 2 to 21 times | [nflseedR#68](https://github.com/nflverse/nflseedR/pull/68) |
-| `nfl4th::add_4th_probs()` | about 4 times | [nfl4th#64](https://github.com/nflverse/nfl4th/pull/64) |
-
-The output is unchanged in all of them, except that `nfl_standings()` now follows
-the NFL tiebreaking rules more closely and no longer gets stuck when many teams
-are tied for draft picks.
-
-### How fast is that?
-
-Here is what that means in seconds, compared with the previous CRAN versions
-nflfastR 6.0.0 and nflseedR 2.0.2, timed on a laptop with an Apple M2 chip,
+nflfastR and nflseedR are many times faster than their previous CRAN versions,
+nflfastR 6.0.0 and nflseedR 2.0.2. Timed on a laptop with an Apple M2 chip,
 without parallel processing:
 
 | Task | Before | Now | Faster by |
-|---|---|---|---|
+|:--------------------------------------------------|-------:|------:|-------------:|
 | `build_nflfastR_pbp()`: all 285 games of the 2025 season, from saved raw data | 150 s | 15 s | 10 times |
 | `calculate_stats()`: weekly stats of every player in 2025 | 20 s | 0.3 s | 60 times |
 | `nfl_standings()`: the 2025 season 10,000 times, with full tiebreakers | 33 s | 0.25 s | 130 times |
 | `nfl_simulations()`: 10,000 simulations of the rest of the 2026 season | 50 s | 1.3 s | almost 40 times |
 
-### Why they got faster
+`nflfastR::calculate_series_conversion_rates()` is about 35 times faster too
+([nflfastR#634](https://github.com/nflverse/nflfastR/pull/634)), and
+`nfl4th::add_4th_probs()` about 4 times
+([nfl4th#64](https://github.com/nflverse/nfl4th/pull/64)). The output is unchanged
+in all of them, except that `nfl_standings()` now follows the NFL tiebreaking
+rules more closely and no longer gets stuck when many teams are tied for draft
+picks.
 
 The two packages got faster in different ways, because their slow parts were
 different.
@@ -259,7 +250,8 @@ vectorize, so we moved it to C++
 ([nflseedR#67](https://github.com/nflverse/nflseedR/pull/67)): the new engine
 handles one season at a time with fixed-size arrays and exact integer ratios
 for win percentages. 10,000 simulated seasons now take about 0.1 seconds in the
-engine itself.
+engine itself. Simulations also start faster and send much less data to parallel
+workers ([nflseedR#68](https://github.com/nflverse/nflseedR/pull/68)).
 
 We chose C++ (with cpp11) over Rust because of CRAN. Every R installation that
 can build packages from source already has a C++ compiler. Rust needs cargo and
