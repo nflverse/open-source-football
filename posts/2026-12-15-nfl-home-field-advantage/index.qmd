@@ -1,0 +1,193 @@
+---
+title: "Is NFL home-field advantage shrinking? 28 seasons of scores and closing spreads"
+description: |
+  Home teams' winning margin and the betting market's home edge per season, 1999 to 2026, estimated with a simple team-strength model, with 95% intervals and the 2020 empty-stadium season as a natural experiment.
+author:
+  - name: Brian Haddock
+    url: https://pickplaybook.com/
+date: 2026-12-15
+categories:
+  - nflreadpy
+  - Home field
+  - Betting markets
+  - Figures
+---
+
+"Home field is worth three points" was the rule of thumb for decades. Many people now say it is closer to one or two. This post uses open nflverse data to measure two things for every season since 1999:
+
+1. **What home teams actually got:** how many points better a team does at home than the same matchup would be worth on a neutral field.
+2. **What the betting market expected:** the same quantity, measured from the closing point spread instead of the final score.
+
+It is a description of past games. It makes no prediction for any game and is not betting advice.
+
+## The data
+
+Everything comes from the nflverse schedule file (`games.csv`, via [nflreadpy](https://github.com/nflverse/nflreadpy)): the final score and the closing spread for every game. In this file `result` is the home score minus the away score, and `spread_line` is the closing spread from the home team's side (positive = home team favored).
+
+I keep regular-season games played at a home team's own stadium. Games the file marks as neutral sites (international games, a few relocated games, the Super Bowl) are dropped, as are playoff games, because a playoff home team is usually the better team, and that would blur the home effect.
+
+```{python}
+#| label: setup
+import numpy as np
+import polars as pl
+import matplotlib.pyplot as plt
+import nflreadpy as nfl
+
+games = (
+    nfl.load_schedules()
+    .filter(
+        (pl.col("game_type") == "REG")
+        & (pl.col("location") == "Home")
+        & pl.col("result").is_not_null()
+        & pl.col("spread_line").is_not_null()
+    )
+    .select("season", "week", "home_team", "away_team", "result", "spread_line")
+)
+last_season = games["season"].max()
+last_week = games.filter(pl.col("season") == last_season)["week"].max()
+print(f"{games.height:,} games, {games['season'].min()} to {last_season} "
+      f"({last_season} through week {last_week})")
+```
+
+## Why not just average the home margin?
+
+The simplest measure is the home team's average winning margin. It is close to right, because over a season every team plays about as many home games as road games, so team strengths roughly cancel. But "roughly" matters when the effect is two points: schedules are not perfectly balanced, there are 17 games, and some teams lose a home game to London or Munich.
+
+So for each season I fit the standard least-squares rating model:
+
+$$\text{margin} = h + s_{\text{home team}} - s_{\text{away team}} + \varepsilon$$
+
+where each team gets one strength $s$ for the season and $h$ is the home-field edge in points. Fitting it to the final margins gives the home edge teams actually got. Fitting the *same* model to the closing spreads gives the home edge the market priced in. The 95% intervals come from the usual least-squares standard error.
+
+```{python}
+#| label: model
+def home_edge(df: pl.DataFrame, y: str) -> tuple[float, float]:
+    """Least-squares home edge (points) and its standard error for one season."""
+    teams = sorted(set(df["home_team"]) | set(df["away_team"]))
+    idx = {t: i for i, t in enumerate(teams)}
+    n = df.height
+    X = np.zeros((n, len(teams) + 1))
+    X[:, 0] = 1.0                                   # home edge h
+    for r, (ht, at) in enumerate(zip(df["home_team"], df["away_team"])):
+        X[r, 1 + idx[ht]] += 1.0
+        X[r, 1 + idx[at]] -= 1.0
+    X[:, 1] = 0.0                                   # first team = reference (s = 0)
+    X = np.delete(X, 1, axis=1)
+    yv = df[y].to_numpy().astype(float)
+    beta, *_ = np.linalg.lstsq(X, yv, rcond=None)
+    resid = yv - X @ beta
+    sigma2 = resid @ resid / (n - X.shape[1])
+    se = np.sqrt(sigma2 * np.linalg.inv(X.T @ X)[0, 0])
+    return beta[0], se
+
+rows = []
+for season, df in games.group_by("season", maintain_order=True):
+    h_act, se_act = home_edge(df, "result")
+    h_mkt, se_mkt = home_edge(df, "spread_line")
+    rows.append({
+        "season": season[0], "games": df.height,
+        "home_win": ((df["result"] > 0).sum() + 0.5 * (df["result"] == 0).sum()) / df.height,
+        "raw_margin": df["result"].mean(), "raw_spread": df["spread_line"].mean(),
+        "actual": h_act, "actual_se": se_act, "market": h_mkt, "market_se": se_mkt,
+    })
+edge = pl.DataFrame(rows).sort("season")
+```
+
+## The answer: yes, by about a point
+
+```{python}
+#| label: fig-home-edge
+#| column: page
+#| fig-cap: "Home-field edge per regular season, in points, from a team-strength model. Dots: what home teams actually got (final margins), with 95% intervals. Line: what the closing spread priced in. Shaded: 2020, played mostly without fans."
+s = edge["season"].to_numpy()
+fig, ax = plt.subplots(figsize=(10, 5), facecolor="white")
+ax.set_facecolor("white")
+ax.axvspan(2019.5, 2020.5, color="#e8e8e8", zorder=0)
+ax.text(2020, 6.3, "2020:\nfew or\nno fans", ha="center", va="top", fontsize=9, color="#555")
+ax.axhline(0, color="#999", lw=0.8)
+ax.errorbar(s, edge["actual"], yerr=1.96 * edge["actual_se"].to_numpy(), fmt="o",
+            color="#1f4e79", ecolor="#9db7d5", elinewidth=2, capsize=0, ms=6,
+            label="Actual (final margins)")
+ax.plot(s, edge["market"], color="#d62828", lw=2.5, label="Market (closing spread)")
+ax.set_ylabel("Home-field edge, points")
+ax.set_xticks(range(1999, int(s.max()) + 1, 3))
+ax.set_ylim(-3.5, 6.5)
+ax.spines[["top", "right"]].set_visible(False)
+ax.legend(frameon=False, loc="lower left")
+plt.tight_layout()
+plt.show()
+```
+
+Two things stand out.
+
+- **The market's home edge held near 2.5 points from 1999 to about 2014, drifted toward 2 points by 2017, then stepped down** to about 1.5 points, where it has stayed since 2021. The line is smooth because a closing spread is an average of many opinions; the dots bounce around because a single season of 250 or so games pins the actual edge down only to within about ±1.5 points.
+- **2020 is the clearest single data point.** With empty or nearly empty stadiums the actual home edge was close to zero, and the market, which had already been moving down in 2019, priced about a point.
+
+Grouping seasons into eras narrows the intervals:
+
+```{python}
+#| label: tbl-eras
+#| tbl-cap: "Home-field edge by era (regular season, home stadiums only). Model estimates are the average of the season estimates; their 95% intervals combine the season standard errors. Margin minus spread is the average of (final margin minus closing spread), with a 95% interval from the per-game spread misses."
+eras = [("1999-2009", 1999, 2009), ("2010-2018", 2010, 2018),
+        ("2019", 2019, 2019), ("2020", 2020, 2020),
+        (f"2021-{last_season}", 2021, last_season)]
+out = []
+for name, a, b in eras:
+    e = edge.filter(pl.col("season").is_between(a, b))
+    g = games.filter(pl.col("season").is_between(a, b))
+    k = e.height
+    miss = (g["result"] - g["spread_line"]).to_numpy()
+    def ci(m, se): return f"{m:+.2f} ({m - 1.96 * se:+.1f} to {m + 1.96 * se:+.1f})"
+    out.append({
+        "Seasons": name,
+        "Games": g.height,
+        "Home win %": f"{100 * ((g['result'] > 0).sum() + 0.5 * (g['result'] == 0).sum()) / g.height:.1f}",
+        "Actual edge": ci(e["actual"].mean(), np.sqrt((e["actual_se"] ** 2).sum()) / k),
+        "Market edge": f"{e['market'].mean():+.2f}",
+        "Margin minus spread": ci(miss.mean(), miss.std(ddof=1) / np.sqrt(len(miss))),
+    })
+import pandas as pd
+pd.DataFrame(out).style.hide(axis="index")
+```
+
+Read across a row:
+
+- **Actual edge** fell from about 2.5 points (1999-2018) to about 1.9 points since 2021, with 2019 and 2020 near zero.
+- **Market edge** followed it down, from about 2.5 to about 1.6 points.
+- **Margin minus spread** is how far home teams finished from the closing number on average. In every multi-season era its interval includes zero, so the market's home edge has tracked the real one closely. The exception is 2019, when home teams finished almost two points worse than the spread: the market lowered its number that year, but not as far as the real drop. Home teams have finished slightly ahead of the spread since 2021, but the interval is wide enough that this is consistent with no gap at all.
+
+## Was it just 2020?
+
+No. The decline in the market's number started in 2019, a season before the pandemic, and the actual edge in 2019 was also near zero. The post-2020 seasons have not gone back to the old level either. A plausible reading is a gradual decline that 2020 made obvious, rather than a one-season shock.
+
+Why would home field shrink? This post does not test causes, but the usual suspects can each be studied with nflverse data:
+
+- **Travel and rest.** Teams travel better than they did 20 years ago, and the league has spread out short weeks. The schedule file has `home_rest` and `away_rest`.
+- **Crowd noise and officiating.** 2020 suggests fans matter, and penalties and replay rules have changed. Play-by-play data has penalties by home and away team.
+- **Silent counts and communication.** Offenses have adapted to road noise.
+
+## Limits
+
+- One season is a small sample for a two-point effect. Single-season dots should not be over-read; the era table is the better guide.
+- The spread is the closing number in nflverse's source, not every book's number, and it moves after news. That makes it a good measure of the consensus, not of any one price.
+- The current season is incomplete (see the data cell above).
+- The model gives every team one strength per season and one shared home edge. Some stadiums (altitude, domes, long trips) may be worth more than others; that is a natural next step with team-specific home effects.
+
+All code above runs on public data, so the figure and table can be rebuilt as new seasons are added.
+
+::: {.callout-note collapse="true"}
+## Session info
+
+Package versions used to render this post.
+
+```{python}
+#| label: session-info
+#| echo: false
+import sys
+import importlib.metadata as md
+
+print(sys.version)
+for pkg in ["nflreadpy", "polars", "numpy", "matplotlib", "pandas"]:
+    print(pkg, md.version(pkg))
+```
+:::
