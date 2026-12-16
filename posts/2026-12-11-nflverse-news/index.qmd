@@ -331,9 +331,8 @@ robust:
 
 Behind the scenes, the test suite runs in about 22 seconds instead of 3 minutes
 and checks more than before
-([nflreadr#337](https://github.com/nflverse/nflreadr/pull/337)), and nflreadr got
-the same `AGENTS.md` as nflfastR and nflseedR. Install the development version
-with
+([nflreadr#337](https://github.com/nflverse/nflreadr/pull/337)). Install the
+development version with
 
 ```r
 install.packages("nflreadr", repos = c("https://nflverse.r-universe.dev", getOption("repos")))
