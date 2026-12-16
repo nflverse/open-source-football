@@ -20,7 +20,7 @@
 invisible(Sys.setlocale("LC_TIME", "C"))
 post <- "posts/2026-12-11-nflverse-news"
 from <- as.Date("2026-10-10")
-to <- as.Date("2026-12-13")
+to <- as.Date("2026-12-16")
 
 counts <- utils::read.csv(file.path(post, "_commits.csv"))
 counts$date <- as.Date(counts$date)
@@ -69,7 +69,7 @@ calendar_svg <- function(width, height, mode = c("light", "dark")) {
 
   add('<text x="%.1f" y="%.1f" class="t" font-size="46" font-weight="700">&gt;%d commits</text>',
     x0, y0 + 42, shown)
-  add('<text x="%.1f" y="%.1f" class="m" font-size="18">to nflverse, Oct 10 to Dec 13, 2026</text>',
+  add('<text x="%.1f" y="%.1f" class="m" font-size="18">to nflverse, Oct 10 to Dec 16, 2026</text>',
     x0, y0 + 74)
 
   months <- tapply(days$col, format(days$date, "%b"), min)
@@ -106,7 +106,7 @@ calendar_svg <- function(width, height, mode = c("light", "dark")) {
     paste(sprintf(".l%d{fill:var(--l%d)}", 0:4, 0:4), collapse = "")
   )
   paste0(
-    sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="Calendar of more than %d commits to nflverse repositories by day, October 10 to December 13, 2026">',
+    sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="Calendar of more than %d commits to nflverse repositories by day, October 10 to December 16, 2026">',
       width, height, width, height, shown),
     "<style>", style, "</style>",
     sprintf('<rect class="bg" width="%d" height="%d"/>', width, height),
