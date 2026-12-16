@@ -303,20 +303,37 @@ nflplotR 1.7.1 and 1.7.2 are already on CRAN, with updates for S7 1.0 and smalle
 player headshots. The development version embeds smaller team logos in gt tables,
 which makes rendered tables much lighter, and gives headshots alt text.
 
-### nflreadr
+## nflreadr
 
 The development version of nflreadr follows the data changes above:
 `load_officials()` and `load_espn_qbr()` return the new data and have complete
-data dictionaries (`dictionary_officials` is new). Among the smaller fixes,
-`load_depth_charts()` now respects `file_type` and `options(nflreadr.prefer)`
-instead of always downloading rds files
-([nflreadr#341](https://github.com/nflverse/nflreadr/pull/341)), and
-`nflverse_releases()` shows release descriptions correctly again. Behind the
-scenes, the test suite runs in about 22 seconds instead of 3 minutes and checks
-more than before ([nflreadr#337](https://github.com/nflverse/nflreadr/pull/337)),
-and nflreadr got the same `AGENTS.md` as nflfastR and nflseedR.
+data dictionaries (`dictionary_officials` is new). It also makes downloads more
+robust:
 
-Install it with
+- **Retries.** GitHub sometimes answers with an error for a moment, e.g. while a
+  file is being replaced. nflreadr now tries a failed download up to 3 times,
+  with increasing waits in between
+  ([nflreadr#342](https://github.com/nflverse/nflreadr/pull/342)). Set
+  `options(nflreadr.retry_max_tries)` to change the number of tries.
+- **Errors instead of empty tables, if you want them.** A download that still
+  fails returns an empty table with a warning, as before.
+  `options(nflreadr.download_failure = "error")` turns this into an error, which
+  is what you want in a pipeline that runs unattended. Failed downloads are also
+  no longer cached, so trying again in the same session works.
+- **Hive partitioning.** `nflverse_download(use_hive = TRUE)` now puts every
+  dataset in its own folder and skips files that combine all seasons, so
+  `arrow::open_dataset()` reads each dataset once and without duplicate rows
+  ([nflreadr#343](https://github.com/nflverse/nflreadr/pull/343)).
+- `load_depth_charts()` respects `file_type` and `options(nflreadr.prefer)`
+  instead of always downloading rds files
+  ([nflreadr#341](https://github.com/nflverse/nflreadr/pull/341)), and
+  `nflverse_releases()` shows release descriptions correctly again.
+
+Behind the scenes, the test suite runs in about 22 seconds instead of 3 minutes
+and checks more than before
+([nflreadr#337](https://github.com/nflverse/nflreadr/pull/337)), and nflreadr got
+the same `AGENTS.md` as nflfastR and nflseedR. Install the development version
+with
 
 ```r
 install.packages("nflreadr", repos = c("https://nflverse.r-universe.dev", getOption("repos")))
@@ -432,10 +449,6 @@ experience:
 ## What's next
 
 - Switching snap counts to the game books in the offseason.
-- nflreadr will retry downloads that fail for a moment, as GitHub sometimes
-  answers with an error while a file is being replaced. Today, such a failure
-  returns an empty table with a warning
-  ([nflreadr#342](https://github.com/nflverse/nflreadr/pull/342)).
 - More fixes of the raw data. If you find an error, please open an issue in the
   [nflfastR repository](https://github.com/nflverse/nflfastR/issues).
 
