@@ -211,6 +211,15 @@ Among the fixes of the last weeks:
   ([nflverse-rosters#108](https://github.com/nflverse/nflverse-rosters/pull/108)).
 - PFR's season level advanced stats hadn't updated since early October. They do
   again ([nflverse-pfr#47](https://github.com/nflverse/nflverse-pfr/pull/47)).
+- `players.parquet` had grown to 143 MB from about 3.5 MB within a few days,
+  because each nightly release carried the internal check results of all
+  previous ones. It is back to its normal size
+  ([nflverse-players#56](https://github.com/nflverse/nflverse-players/pull/56)).
+- The contracts data (`load_contracts()`) now has a season history for players
+  whose first season isn't over yet, such as this year's rookies, built from
+  their current contract
+  ([rotc#20](https://github.com/nflverse/rotc/pull/20),
+  [rotc#21](https://github.com/nflverse/rotc/pull/21)).
 
 ### Next Gen Stats and ESPN QBR
 
