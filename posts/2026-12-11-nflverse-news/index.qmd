@@ -10,6 +10,7 @@ author:
   - name: Ben Baldwin
     url: https://github.com/guga31bb
 date: 2026-12-14
+date-modified: 2026-12-16
 image: commits-light.svg
 open-graph:
   image: commits.png
@@ -18,7 +19,13 @@ categories:
   - nflfastR
   - nfl4th
   - nflseedR
+  - nflreadr
 ---
+
+::: {.callout-note}
+Updated on 2026-12-16 with [Next Gen Stats and ESPN QBR](#next-gen-stats-and-espn-qbr)
+and [nflreadr](#nflreadr).
+:::
 
 The nflverse has no place for news that spans several packages. Every package has
 its own `NEWS.md`, but most of what we did in the last two months touches several
@@ -205,6 +212,30 @@ Among the fixes of the last weeks:
 - PFR's season level advanced stats hadn't updated since early October. They do
   again ([nflverse-pfr#47](https://github.com/nflverse/nflverse-pfr/pull/47)).
 
+### Next Gen Stats and ESPN QBR
+
+- **Next Gen Stats**: the nightly update of the NGS passing, rushing and
+  receiving stats is rewritten
+  ([ngs-data#9](https://github.com/nflverse/ngs-data/pull/9)). The old one dropped
+  a week silently when a request failed and published the season anyway. Now
+  nothing is published unless every request succeeded. NGS also returns fewer
+  players for many past weeks than it did when we published them (28 of 75
+  receivers in week 8 of 2024), so a week no longer loses published rows when it
+  is fetched again. Two changes apply to all seasons: the Super Bowl has the
+  nflverse week (22 since 2021, 21 before) instead of the NGS week, so it joins
+  with schedules and play-by-play, and the Rams are `LA` instead of `LAR`, like
+  in all other nflverse data.
+- **ESPN QBR** is now built by the new
+  [nflverse-qbr](https://github.com/nflverse/nflverse-qbr), which replaces
+  espnscrapeR-data. All published rows and columns are kept, and the data adds
+  `nflverse_game_id` (week level) and `gsis_id`, so QBR joins with play-by-play
+  and players without a name match. The week level now includes quarterbacks who
+  didn't qualify (`qualified` is `FALSE`, `rank` is missing), which grows it from
+  about 11,100 to 14,700 rows. `team` is now the team the quarterback played for
+  in that game (at season level, the team with the most QB plays)
+  instead of ESPN's current team of the player
+  ([nflreadr#331](https://github.com/nflverse/nflreadr/pull/331)).
+
 ## Faster packages
 
 nflfastR and nflseedR are many times faster than their previous CRAN versions,
@@ -271,6 +302,25 @@ please use `nflseedR::nfl_standings()`.
 nflplotR 1.7.1 and 1.7.2 are already on CRAN, with updates for S7 1.0 and smaller
 player headshots. The development version embeds smaller team logos in gt tables,
 which makes rendered tables much lighter, and gives headshots alt text.
+
+### nflreadr
+
+The development version of nflreadr follows the data changes above:
+`load_officials()` and `load_espn_qbr()` return the new data and have complete
+data dictionaries (`dictionary_officials` is new). Among the smaller fixes,
+`load_depth_charts()` now respects `file_type` and `options(nflreadr.prefer)`
+instead of always downloading rds files
+([nflreadr#341](https://github.com/nflverse/nflreadr/pull/341)), and
+`nflverse_releases()` shows release descriptions correctly again. Behind the
+scenes, the test suite runs in about 22 seconds instead of 3 minutes and checks
+more than before ([nflreadr#337](https://github.com/nflverse/nflreadr/pull/337)),
+and nflreadr got the same `AGENTS.md` as nflfastR and nflseedR.
+
+Install it with
+
+```r
+install.packages("nflreadr", repos = c("https://nflverse.r-universe.dev", getOption("repos")))
+```
 
 ## Who has clinched?
 
@@ -382,6 +432,10 @@ experience:
 ## What's next
 
 - Switching snap counts to the game books in the offseason.
+- nflreadr will retry downloads that fail for a moment, as GitHub sometimes
+  answers with an error while a file is being replaced. Today, such a failure
+  returns an empty table with a warning
+  ([nflreadr#342](https://github.com/nflverse/nflreadr/pull/342)).
 - More fixes of the raw data. If you find an error, please open an issue in the
   [nflfastR repository](https://github.com/nflverse/nflfastR/issues).
 
