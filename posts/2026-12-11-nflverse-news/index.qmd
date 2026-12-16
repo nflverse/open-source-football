@@ -31,8 +31,8 @@ The nflverse has no place for news that spans several packages. Every package ha
 its own `NEWS.md`, but most of what we did in the last two months touches several
 packages and the data behind them at once. So here is a round-up.
 
-It was a lot: since mid-October, the two of us merged more than 200 pull requests
-with about 670 commits in 25 nflverse repositories. The short version:
+It was a lot: since mid-October, the two of us merged about 220 pull requests
+with about 700 commits in 26 nflverse repositories. The short version:
 
 - nflfastR has new **expected points, win probability, field goal and expected
   dropback models**, and nfl4th has new models for every option on 4th down.
@@ -452,8 +452,8 @@ experience:
   [nflfastR repository](https://github.com/nflverse/nflfastR/issues).
 
 Many of these changes started with an issue. In these two months, our work fixed
-34 issues reported by 24 people (and 4 bugs we had reported
+37 issues reported by 27 people (and 5 bugs we had reported
 ourselves), among them [nflfastR#48](https://github.com/nflverse/nflfastR/issues/48) from 2020, which asked
 for two point tries valued by where they start. Thank you to everyone who
-reported an issue, contributed or helped with this work: [\@ahmed-cheema](https://github.com/ahmed-cheema), [\@aidanvyas](https://github.com/aidanvyas), [\@ak47twq](https://github.com/ak47twq), [\@alecglen](https://github.com/alecglen), [\@andydarknessb](https://github.com/andydarknessb), [\@BlaineCowen](https://github.com/BlaineCowen), [\@DaSkunk](https://github.com/DaSkunk), [\@heygrady](https://github.com/heygrady), [\@ian-weaver](https://github.com/ian-weaver), [\@IMLOwl](https://github.com/IMLOwl), [\@jdpretorius123](https://github.com/jdpretorius123), [\@JimHewitt](https://github.com/JimHewitt), [\@JoeMarino2021](https://github.com/JoeMarino2021), [\@johnpholden](https://github.com/johnpholden), [\@Josh-TX](https://github.com/Josh-TX), [\@kbannon77](https://github.com/kbannon77), [\@kcTodd](https://github.com/kcTodd), [\@marvin3FF](https://github.com/marvin3FF), [\@naymikm](https://github.com/naymikm), [\@RAMitchell](https://github.com/RAMitchell), [\@rthomason](https://github.com/rthomason), [\@smartprophq](https://github.com/smartprophq), [\@t-kalinowski](https://github.com/t-kalinowski), [\@tanho63](https://github.com/tanho63), [\@TheMathNinja](https://github.com/TheMathNinja), [\@TwoZcoops](https://github.com/TwoZcoops), and [\@yiannimercer](https://github.com/yiannimercer). Questions and feedback are
+reported an issue, contributed or helped with this work: [\@ahmed-cheema](https://github.com/ahmed-cheema), [\@aidanvyas](https://github.com/aidanvyas), [\@ak47twq](https://github.com/ak47twq), [\@alecglen](https://github.com/alecglen), [\@andydarknessb](https://github.com/andydarknessb), [\@BlaineCowen](https://github.com/BlaineCowen), [\@ChadPapineau](https://github.com/ChadPapineau), [\@DaSkunk](https://github.com/DaSkunk), [\@gacolitti](https://github.com/gacolitti), [\@heygrady](https://github.com/heygrady), [\@ian-weaver](https://github.com/ian-weaver), [\@IMLOwl](https://github.com/IMLOwl), [\@jdpretorius123](https://github.com/jdpretorius123), [\@JimHewitt](https://github.com/JimHewitt), [\@JoeMarino2021](https://github.com/JoeMarino2021), [\@johnpholden](https://github.com/johnpholden), [\@Josh-TX](https://github.com/Josh-TX), [\@kbannon77](https://github.com/kbannon77), [\@kcTodd](https://github.com/kcTodd), [\@marvin3FF](https://github.com/marvin3FF), [\@naymikm](https://github.com/naymikm), [\@pmanaseri](https://github.com/pmanaseri), [\@RAMitchell](https://github.com/RAMitchell), [\@rthomason](https://github.com/rthomason), [\@smartprophq](https://github.com/smartprophq), [\@t-kalinowski](https://github.com/t-kalinowski), [\@tanho63](https://github.com/tanho63), [\@TheMathNinja](https://github.com/TheMathNinja), [\@TwoZcoops](https://github.com/TwoZcoops), and [\@yiannimercer](https://github.com/yiannimercer). Questions and feedback are
 welcome on [Discord](https://discord.com/invite/5Er2FBnnQa).
