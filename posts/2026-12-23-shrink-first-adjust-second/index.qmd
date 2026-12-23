@@ -1,0 +1,403 @@
+---
+title: "Shrink first, adjust second: what EPA per play needs before you forecast with it"
+description: |
+  Eleven seasons of forecasts, 2015-2025. Pulling EPA per play toward the league average makes it a much better forecast. Correcting it for opponents adds almost nothing on top, and does harm on its own.
+author:
+  - name: PlainStats
+    url: https://www.plainstatsnfl.com/
+date: 2026-12-23
+categories:
+  - nflreadpy
+  - EPA
+  - Opponent adjusted EPA
+  - Figures
+---
+
+```{=html}
+<!-- Let the figures scale down to the column width and on phones. -->
+<style>main img.figure-img { max-width: 100%; height: auto; }</style>
+```
+
+Five weeks into a season, every EPA per play table comes with the same two warnings: it's a small sample, and look who they've played. The usual fix for the first is to wait. The usual fix for the second is to adjust for opponents.
+
+This post asks which problem matters more. I forecast every regular-season game from Week 6 on, 2015 to 2025, using only the games before it, and compared four versions of the same rating: with and without an opponent adjustment, with and without shrinkage toward the league average.
+
+- **Shrinkage does nearly all the work.** It lifts the variance explained in the next game's EPA per play from 4.6% to 12.1%.
+- **Opponent adjustment adds about 0.1 points on top of that**, too little to tell apart from zero in eleven seasons.
+- **Opponent adjustment without shrinkage is worse than doing nothing.** It drops the raw number from 4.6% to 2.4%.
+
+I started this because of my own site. [PlainStats](https://www.plainstatsnfl.com/team-tiers) publishes schedule-adjusted team tiers, and I had tested the adjustment on two seasons only, 2024 and 2025. It looked like a small, real gain. On eleven seasons, more than half of it is gone.
+
+Two earlier posts here cover nearby ground. Jonathan Goldberg [adjusted EPA for opponents](https://opensourcefootball.com/posts/2020-08-20-adjusting-epa-for-strenght-of-opponent/) with a ten-game moving average and found a slight edge in picking winners. Richard Anderson [estimated team ability from EPA](https://opensourcefootball.com/posts/2021-06-27-estimating-team-ability-from-epa/) with multilevel models that shrink and adjust at the same time. What I add is a test that pulls the two steps apart.
+
+## The data
+
+Regular-season passes and runs with a recorded EPA, from nflverse play-by-play. Each game becomes two rows, one per offense: how many plays it ran, and its EPA per play against that defense.
+
+```{python}
+#| label: setup
+import matplotlib.pyplot as plt
+import nflreadpy as nfl
+import numpy as np
+import polars as pl
+
+SEASONS = range(2015, 2026)
+FIRST_WEEK = 6      # first week to forecast, so every team has at least 4 games behind it
+
+
+def load_games(season):
+    """One row per offense per game: plays and EPA per play."""
+    return (
+        nfl.load_pbp(season)
+        .filter(
+            pl.col("season_type") == "REG",
+            pl.col("play_type").is_in(["pass", "run"]),
+            pl.col("epa").is_not_null(),
+            pl.col("posteam").is_not_null(),
+            pl.col("defteam").is_not_null(),
+        )
+        .group_by("season", "week", "posteam", "defteam")
+        .agg(plays=pl.len(), epa=pl.col("epa").mean())
+        .sort("week", "posteam")
+    )
+
+
+games = pl.concat([load_games(s) for s in SEASONS])
+print(f"{len(games):,} offense-games, {games['plays'].mean():.1f} plays each on average")
+```
+
+## Four ratings from one equation
+
+Every version starts from the same model. An offense's EPA per play in a game is the league average, plus something for the offense, plus something for the defense:
+
+$$
+\text{EPA/play} = \mu + \text{offense}_i + \text{defense}_j + \text{noise}
+$$
+
+The versions differ in two switches.
+
+**Opponent adjustment.** Switched off, an offense's rating is its own average compared with the league's. Switched on, all 32 offenses and 32 defenses are solved together, so a good day against a bad defense counts for less.
+
+**Shrinkage.** A ridge penalty of $\lambda$ acts like adding $\lambda$ plays of league-average football to every team's record. In the unadjusted version this is exact: a rating is multiplied by $n / (n + \lambda)$, where $n$ is the number of plays so far. With $\lambda = 0$ there is no shrinkage.
+
+```{python}
+#| label: model
+def fit(train, lam, adjust):
+    """League average, offense ratings and defense ratings from one set of games."""
+    teams = sorted(set(train["posteam"]) | set(train["defteam"]))
+    row = {t: i for i, t in enumerate(teams)}
+    k, g = len(teams), len(train)
+    n = train["plays"].to_numpy().astype(float)
+    y = train["epa"].to_numpy()
+    mu = np.average(y, weights=n)
+
+    X = np.zeros((g, 2 * k))                                  # offense columns, then defense columns
+    X[np.arange(g), [row[t] for t in train["posteam"]]] = 1
+    X[np.arange(g), [k + row[t] for t in train["defteam"]]] = 1
+    XtWX = (X * n[:, None]).T @ X
+    if not adjust:
+        XtWX = np.diag(np.diag(XtWX))                         # ignore who played whom
+    # The tiny floor only picks one solution when lam is 0, where offense and defense
+    # can trade a constant without changing any forecast.
+    coef = np.linalg.solve(XtWX + max(lam, 1e-6) * np.eye(2 * k), X.T @ (n * (y - mu)))
+    return mu, dict(zip(teams, coef[:k])), dict(zip(teams, coef[k:]))
+```
+
+## The test
+
+For each week from Week 6 on, I fit every version on that season's earlier weeks, then forecast each offense's EPA per play in that week's games as the league average plus the offense's rating plus the opposing defense's rating.
+
+One detail matters for reading the results. Every version knows who is playing in the game being forecast. The adjustment only decides whether *past* games are corrected for *past* opponents.
+
+The score is the share of variance explained, weighted by plays, where 0% means no better than guessing the league average every time.
+
+```{python}
+#| label: backtest
+LAMBDAS = [0, 25, 50, 100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2500]
+
+
+def forecast_week(season_games, week, lam):
+    train = season_games.filter(pl.col("week") < week)
+    test = season_games.filter(pl.col("week") == week)
+    out = {}
+    for name, adjust in [("raw", False), ("adj", True)]:
+        mu, off, dfn = fit(train, lam, adjust)
+        out[name] = [mu + off[o] + dfn[d] for o, d in zip(test["posteam"], test["defteam"])]
+    return test.with_columns(lam=pl.lit(lam), mu=pl.lit(mu), raw=pl.Series(out["raw"]), adj=pl.Series(out["adj"]))
+
+
+forecasts = pl.concat([
+    forecast_week(sg, week, lam)
+    for _, sg in games.group_by("season", maintain_order=True)
+    for week in range(FIRST_WEEK, sg["week"].max() + 1)
+    for lam in LAMBDAS
+])
+
+
+def sq_err(col):
+    return (pl.col("plays") * (pl.col("epa") - pl.col(col)) ** 2).sum()
+
+
+def explained(col):
+    return (100 * (1 - sq_err(col) / sq_err("mu"))).alias(col)
+
+
+scores = forecasts.group_by("lam").agg(explained("raw"), explained("adj")).sort("lam")
+n_forecasts = len(forecasts.filter(pl.col("lam") == 0))
+print(f"{n_forecasts:,} forecasts per version")
+```
+
+## Shrinkage does the work
+
+```{python}
+#| label: fig-lambda
+#| fig-dpi: 200
+#| fig-cap: "Variance explained in the next game's EPA per play, by how many league-average plays are added to each team's record. Weeks 6 and later, 2015-2025."
+RAW, ADJ, INK, SOFT = "#8a8f98", "#1f4e79", "#22262b", "#d9dce1"
+plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
+                     "axes.edgecolor": "#9aa0a8", "text.color": INK, "axes.labelcolor": INK})
+
+fig, ax = plt.subplots(figsize=(8, 4.6))
+x = np.arange(len(LAMBDAS))
+ax.grid(axis="y", color=SOFT, linewidth=0.8)
+ax.set_axisbelow(True)
+ax.plot(x, scores["raw"], "o-", color=RAW, linewidth=2, markersize=5)
+ax.plot(x, scores["adj"], "o-", color=ADJ, linewidth=2, markersize=5)
+ax.text(-0.4, scores["raw"][1] + 0.7, "Not adjusted", color="#5d636c", weight="bold")
+ax.text(1.15, scores["adj"][1] - 0.5, "Opponent adjusted", color=ADJ, weight="bold")
+ax.set_xticks(x, [f"{v:,}" for v in LAMBDAS])
+ax.set_ylim(0, 14)
+ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0f}%")
+ax.set_xlabel("Shrinkage: league-average plays added per team (steps not to scale)")
+ax.set_ylabel("Variance explained")
+fig.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: tbl-scores
+#| tbl-cap: "Variance explained in the next game's EPA per play (%)."
+from IPython.display import Markdown
+
+s = {r["lam"]: r for r in scores.iter_rows(named=True)}
+Markdown("\n".join([
+    "| | No shrinkage | 400 plays of shrinkage |",
+    "|:--|--:|--:|",
+    f"| Not adjusted | {s[0]['raw']:.1f} | {s[400]['raw']:.1f} |",
+    f"| Opponent adjusted | {s[0]['adj']:.1f} | {s[400]['adj']:.1f} |",
+]))
+```
+
+Three things stand out.
+
+**The gain from shrinkage is large.** Raw EPA per play explains 4.6% of the variance in the next game. The same number with 400 average plays mixed in explains 12.1%.
+
+**Adjusting without shrinking hurts.** Solving for 64 ratings from a few weeks of games gives the model room to chase noise, and each noisy opponent rating leaks into everyone who played that opponent. The adjusted line starts below the unadjusted one and only catches up at around 150 plays.
+
+**The exact amount isn't critical.** Anything from about 300 to 500 plays scores within a few tenths of the best. Offenses run about 62 of these plays per game, so 400 plays is roughly six and a half games of average football.
+
+Since 400 is the best value for these same eleven seasons, its score could be flattering. Choosing the best value from ten seasons and scoring it on the eleventh, for each season in turn, gives almost the same result:
+
+```{python}
+#| label: leave-one-out
+def leave_one_season_out(col):
+    picks, err, base = [], 0, 0
+    for season in SEASONS:
+        rest = forecasts.filter(pl.col("season") != season).group_by("lam").agg(explained(col))
+        best = rest.sort(col, descending=True)["lam"][0]
+        held = forecasts.filter(pl.col("season") == season, pl.col("lam") == best).select(e=sq_err(col), b=sq_err("mu"))
+        picks.append(best)
+        err, base = err + held["e"][0], base + held["b"][0]
+    return sorted(picks), 100 * (1 - err / base)
+
+
+for col, name in [("raw", "Not adjusted"), ("adj", "Opponent adjusted")]:
+    picks, r2 = leave_one_season_out(col)
+    print(f"{name}: {r2:.1f}% explained, shrinkage picked: {picks}")
+```
+
+## What shrinkage fixes, and what it doesn't
+
+Shrinkage barely changes the *order* of teams, because by a given week they have all run a similar number of plays. It changes the *size* of the gaps between them. The correlation between forecast and result shows this, because correlation ignores size:
+
+```{python}
+#| label: correlation
+def wcorr(d, col):
+    w = d["plays"].to_numpy() / d["plays"].sum()
+    a, b = (d[c].to_numpy() - np.average(d[c], weights=w) for c in (col, "epa"))
+    return (w * a * b).sum() / np.sqrt((w * a * a).sum() * (w * b * b).sum())
+
+
+def slope(d):
+    """How much of a forecast gap from the league average shows up in the game."""
+    w, a, b = (d["plays"].to_numpy(), (d["raw"] - d["mu"]).to_numpy(), (d["epa"] - d["mu"]).to_numpy())
+    return (w * a * b).sum() / (w * a * a).sum()
+
+
+none, some = (forecasts.filter(pl.col("lam") == v) for v in (0, 400))
+for col, name in [("raw", "Not adjusted"), ("adj", "Opponent adjusted")]:
+    print(f"{name}: correlation {wcorr(none, col):.3f} without shrinkage, {wcorr(some, col):.3f} with")
+print(f"Share of a raw forecast gap that shows up in the next game: {slope(none):.2f}")
+```
+
+So raw EPA per play sorts teams about as well as the shrunk version does. What it gets wrong is how far apart they are. When raw numbers say an offense should beat the league average by 0.10 EPA per play in a matchup, the average result is closer to 0.06.
+
+That's the practical case for shrinkage. A ranking table hardly needs it. Anything that uses the size of the number does: a game forecast, a tier cutoff, or a sentence like "this offense is twice as good as that one."
+
+## Does opponent adjustment add anything?
+
+With 400 plays of shrinkage on both sides, the adjusted version scores 0.1 points higher. Here is that difference season by season, with a pooled 95% interval from resampling whole seasons.
+
+```{python}
+#| label: fig-seasons
+#| fig-dpi: 200
+#| fig-cap: "Points of variance explained that opponent adjustment adds, both versions with 400 plays of shrinkage. The bar on the bottom row is a 95% interval from resampling seasons."
+by_season = (some.group_by("season")
+             .agg(gain=sq_err("raw") - sq_err("adj"), base=sq_err("mu"))
+             .sort("season"))
+gain, base = by_season["gain"].to_numpy(), by_season["base"].to_numpy()
+rng = np.random.default_rng(2026)
+draw = rng.integers(0, len(gain), (20_000, len(gain)))
+lo, hi = np.percentile(100 * gain[draw].sum(1) / base[draw].sum(1), [2.5, 97.5])
+pooled = 100 * gain.sum() / base.sum()
+
+fig, ax = plt.subplots(figsize=(8, 4.6))
+per_season = 100 * gain / base
+y = np.arange(len(gain))
+ax.axvline(0, color="#9aa0a8", linewidth=1)
+ax.hlines(y, 0, per_season, color=SOFT, linewidth=2)
+ax.plot(per_season, y, "o", color=RAW, markersize=7)
+ax.errorbar(pooled, len(gain) + 0.4, xerr=[[pooled - lo], [hi - pooled]], fmt="o", color=ADJ, markersize=8, capsize=4, linewidth=2)
+ax.set_yticks([*y, len(gain) + 0.4], [*by_season["season"].to_list(), "All 11"])
+ax.invert_yaxis()
+ax.spines["left"].set_visible(False)
+ax.tick_params(axis="y", length=0)
+ax.set_xlabel("← adjustment hurt          Points of variance explained          adjustment helped →")
+fig.tight_layout()
+plt.show()
+
+print(f"Pooled: {pooled:+.2f} points, 95% interval {lo:+.2f} to {hi:+.2f}")
+print(f"Adjustment helped in {(gain > 0).sum()} of {len(gain)} seasons")
+```
+
+It helped in seven seasons and hurt in four, and the worst miss (2020) was bigger than the best hit (2017). The two seasons I first tested, 2024 and 2025, are both on the helpful side, which made the gain look firmer than it is.
+
+That doesn't mean schedules are irrelevant. A sharper question is whether the adjustment points the right way when it does move a forecast. If it moves one by 0.02 EPA per play, does the result move by 0.02 too?
+
+```{python}
+#| label: direction
+d = some.with_columns(move=pl.col("adj") - pl.col("raw"), miss=pl.col("epa") - pl.col("raw"))
+parts = (d.group_by("season")
+         .agg(xy=(pl.col("plays") * pl.col("move") * pl.col("miss")).sum(),
+              xx=(pl.col("plays") * pl.col("move") ** 2).sum())
+         .sort("season"))
+xy, xx = parts["xy"].to_numpy(), parts["xx"].to_numpy()
+ci = np.percentile(xy[draw].sum(1) / xx[draw].sum(1), [2.5, 97.5])
+print(f"Share of the adjustment that shows up in results: {xy.sum() / xx.sum():.2f} (95% interval {ci[0]:.2f} to {ci[1]:.2f})")
+print(f"Typical size of the adjustment: {d['move'].abs().mean():.3f} EPA per play")
+```
+
+About two thirds of it shows up, and the interval stays above zero, though it's wide. So the adjustment carries real information. It's just small: once ratings are shrunk, it moves a typical forecast by less than 0.01 EPA per play. Opponents' ratings get shrunk too, so there is less to correct for.
+
+## What it looks like in 2026
+
+Here is the 2026 season through Week 15, as net EPA per play (offense minus defense). Grey is the raw number. Blue is shrunk and opponent adjusted.
+
+```{python}
+#| label: fig-2026
+#| fig-dpi: 200
+#| fig-cap: "Net EPA per play in 2026 through Week 15: raw, and after shrinkage and opponent adjustment."
+now = load_games(2026).filter(pl.col("week") <= 15)
+
+
+def net(lam, adjust):
+    _, off, dfn = fit(now, lam, adjust)
+    return {t: off[t] - dfn[t] for t in off}
+
+
+raw_net, shrunk_net, best_net = net(0, False), net(400, False), net(400, True)
+order = sorted(best_net, key=best_net.get)
+y = np.arange(len(order))
+fig, ax = plt.subplots(figsize=(8, 8))
+ax.axvline(0, color="#9aa0a8", linewidth=1)
+ax.hlines(y, [raw_net[t] for t in order], [best_net[t] for t in order], color=SOFT, linewidth=2.5)
+ax.plot([raw_net[t] for t in order], y, "o", color=RAW, markersize=6, label="Raw")
+ax.plot([best_net[t] for t in order], y, "o", color=ADJ, markersize=6, label="Shrunk and opponent adjusted")
+ax.set_yticks(y, order)
+ax.set_ylim(-0.8, len(order) - 0.2)
+ax.tick_params(axis="y", length=0)
+ax.spines["left"].set_visible(False)
+ax.set_xlabel("Net EPA per play")
+ax.legend(frameon=False, loc="lower right")
+fig.tight_layout()
+plt.show()
+
+
+def ranks(net):
+    return {t: i for i, t in enumerate(sorted(net, key=net.get, reverse=True), 1)}
+
+
+r_raw, r_shrunk, r_best = ranks(raw_net), ranks(shrunk_net), ranks(best_net)
+print(f"Average rank change from shrinkage alone: {np.mean([abs(r_raw[t] - r_shrunk[t]) for t in order]):.1f} places")
+print(f"Average rank change after adding the adjustment: {np.mean([abs(r_raw[t] - r_best[t]) for t in order]):.1f} places")
+big = max(order, key=lambda t: abs(r_raw[t] - r_best[t]))
+print(f"Biggest mover: {big}, {r_raw[big]} to {r_best[big]}")
+```
+
+The order hardly changes. San Francisco leads and Kansas City and Jacksonville follow either way, and the average team moves by less than one place. Shrinkage alone moves almost nobody, so nearly all of that movement comes from the opponent adjustment. Houston drops the most, from 12th to 15th.
+
+The gaps change a lot. San Francisco's net falls from 0.23 to 0.15, and the bottom three teams all move from around -0.17 to around -0.11. Fifteen weeks in, a raw table still makes the best and worst teams look further apart than a forecast should.
+
+## A rule you can use without a model
+
+Shrinkage needs no regression. Take a team's EPA per play compared with the league average, and multiply it by its plays divided by its plays plus 400:
+
+```{python}
+#| label: tbl-rule
+#| tbl-cap: "How much of a team's gap from the league average to keep, at 62.5 plays per game."
+weeks = [2, 4, 6, 8, 12, 17]
+Markdown("\n".join([
+    "| Games played | " + " | ".join(map(str, weeks)) + " |",
+    "|:--|" + "--:|" * len(weeks),
+    "| Keep | " + " | ".join(f"{62.5 * w / (62.5 * w + 400):.0%}" for w in weeks) + " |",
+]))
+```
+
+After four games, keep a bit more than a third of it. After a full season, a bit less than three quarters.
+
+If you only have time for one correction, make it that one. If you also adjust for opponents, shrink in the same step. An unshrunk opponent adjustment did worse here than no adjustment at all.
+
+## Limitations
+
+- The adjustment here is a simple one: whole offense against whole defense. Splitting pass from run, or going play by play, could find more.
+- Home field, injuries, quarterback changes, weather and rest are not modeled. Garbage time is not filtered.
+- Each season starts from zero. A prior built from last season would likely beat the league average, most of all in the first weeks.
+- Forecasts start in Week 6. Before that, schedules differ more, but there is also less data to measure opponents with.
+- Offense and defense get the same shrinkage. They may not deserve it.
+- The intervals come from resampling eleven seasons, which is a small number. A true gain of a few tenths of a point would be hard to see.
+- The target is the next game's EPA per play. Describing what already happened is a different job, and raw numbers are fine for it.
+
+## Data credit
+
+Data from [nflverse](https://nflverse.com/) (CC BY 4.0), loaded with [nflreadpy](https://github.com/nflverse/nflreadpy) on December 23, 2026. nflverse did not review this analysis. nflverse sometimes revises past seasons, so a later rerun can move a decimal.
+
+[PlainStats](https://www.plainstatsnfl.com/) is a free NFL stats and contracts site. Its [team tiers](https://www.plainstatsnfl.com/team-tiers) use the shrunk, opponent-adjusted rating described here, with 300 plays of shrinkage.
+
+<!-- Keep this section so readers can reproduce your results. -->
+
+::: {.callout-note collapse="true"}
+## Session info
+
+Package versions used to render this post.
+
+```{python}
+#| label: session-info
+#| echo: false
+import sys
+import importlib.metadata as md
+
+print(sys.version)
+for pkg in ["nflreadpy", "polars", "numpy", "matplotlib"]:
+    print(pkg, md.version(pkg))
+```
+:::
