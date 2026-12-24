@@ -1,0 +1,122 @@
+---
+title: "A nine-game difference hides 65 fourth-quarter stories"
+description: "An eight-point cutoff makes the 2025 NFL look only a little closer at the final whistle than it did after three quarters. Following the same games tells a different story."
+author:
+  - name: ParlayAPI
+    url: https://github.com/JacobiusMakes
+date: 2026-12-04
+categories: [Play-by-play, Python, Game state]
+---
+
+Baltimore led Buffalo 34–19 to start the fourth quarter in Week 1 of 2025. Buffalo won 41–40 on a field goal as time expired. A week later, Carolina entered the fourth down 27–9 at Arizona and finished within five. If you count one-score finishes, those games go in the same column. If you count comebacks that ended in wins, only Buffalo belongs. [Buffalo's game recap](https://www.buffalobills.com/news/bills-41-ravens-40-final-score-game-recap-stats-to-know)
+
+How often does that distinction matter? Across the 272 regular-season games, 136 were tied or within eight points at the end of the third quarter. At the final whistle, 145 were within eight. Nine more close games sounds like a small shift. But 37 moved inside the cutoff and 28 moved outside it. That makes 65 games whose classification changed between the two snapshots.
+
+## Two scores for every game
+
+Use the schedule to select the season and get the official final, including overtime. For the earlier score, use nflverse's explicit end-of-third-quarter marker. That avoids guessing whether a last scoring play came before or after the period boundary. Here we also check that both files agree on the teams and final score for all 272 games.
+
+```{python}
+import pandas as pd
+
+schedule_url = (
+    "https://raw.githubusercontent.com/nflverse/nfldata/"
+    "c92af976af649938a4f90ba0523ab6a65106841d/data/games.csv"
+)
+plays_url = (
+    "https://github.com/nflverse/nflverse-data/releases/download/"
+    "pbp/play_by_play_2025.csv.gz"
+)
+schedule = pd.read_csv(schedule_url)
+games = (schedule.query("season == 2025 and game_type == 'REG'")
+         .set_index("game_id").sort_index())
+columns = ["game_id", "home_team", "away_team", "qtr", "quarter_end", "time",
+           "desc", "total_home_score", "total_away_score"]
+plays = pd.read_csv(plays_url, usecols=columns, compression="gzip")
+plays = plays[plays.game_id.isin(games.index)]
+ends = plays[(plays.qtr == 3) & (plays.quarter_end == 1)].set_index("game_id")
+assert len(games) == 272 and games.index.is_unique and ends.index.is_unique
+assert games.index.equals(ends.sort_index().index)
+assert ends.time.eq("00:00").all() and ends.desc.eq("END QUARTER 3").all()
+for side in ["away", "home"]:
+    col = f"total_{side}_score"
+    assert ends[f"{side}_team"].sort_index().equals(games[f"{side}_team"])
+    last = plays.dropna(subset=[col]).groupby("game_id")[col].last()
+    assert last.astype(int).equals(games[f"{side}_score"].astype(int))
+    games[f"{side}_q3"] = ends[col].astype(int)
+
+q3 = games.home_q3 - games.away_q3
+final = games.home_score - games.away_score
+```
+
+## Follow the games across the cutoff
+
+Both groups happened to start with 136 games. Their finishes were quite different. Of the 136 games separated by nine or more after three quarters, 37 finished within eight. Of the 136 already within eight, 108 stayed in that category at the final whistle.
+
+```{python}
+#| label: fig-margins
+#| fig-alt: "Two horizontal bars of 136 games. Of the games within eight points after three quarters, 108 finished within eight and 28 outside. Of those outside after three quarters, 37 finished within eight and 99 outside."
+#| fig-cap: "2025 regular season. Ties count as within eight. Final scores include overtime."
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
+
+early = q3.abs() <= 8
+late = final.abs() <= 8
+groups = [early, ~early]
+fig, ax = plt.subplots(figsize=(7.3, 3.1), facecolor="white")
+ax.set_facecolor("white")
+for y, subset in enumerate(groups):
+    inside, outside = (subset & late).sum(), (subset & ~late).sum()
+    ax.barh(y, inside, height=.54, color="#095b62")
+    ax.barh(y, outside, left=inside, height=.54, color="#d9e3e4")
+    ax.text(inside/2, y, str(inside), ha="center", va="center",
+            color="white", weight="bold", fontsize=14)
+    ax.text(inside + outside/2, y, str(outside), ha="center", va="center",
+            color="#173336", weight="bold", fontsize=14)
+ax.set_yticks([0, 1], ["Within 8 after three", "9+ apart after three"])
+ax.set(xlim=(0, 136), ylim=(1.55, -.55), xticks=[])
+ax.spines[:].set_visible(False)
+ax.tick_params(axis="y", length=0, pad=8)
+ax.legend(handles=[Patch(color="#095b62", label="Final within 8"),
+                   Patch(color="#d9e3e4", label="Final 9+ apart")],
+          loc="lower center", bbox_to_anchor=(.5, -.24), ncol=2, frameon=False)
+fig.tight_layout()
+plt.show()
+```
+
+Of those 37 games that tightened, **12 ended in wins for the team that had trailed and 25 ended in losses**. The Giants' Week 7 visit to Denver is another game in the first group. New York led 19–0 after three quarters and Denver won 33–32. Carolina's trip to Arizona belongs in the larger second group. The final margin captures how far the Panthers got, while the sign of the margin tells you they ran out of time.
+
+```{python}
+tightened = ~early & late
+print("Trailing team won:", (q3[tightened] * final[tightened] < 0).sum())
+print("Trailing team lost:", (q3[tightened] * final[tightened] > 0).sum())
+print("Final ties:", final[tightened].eq(0).sum())
+```
+
+Eight points allows for a touchdown and a two-point conversion. If your convention is seven, change the threshold. That yields 38 games moving in and 30 moving out, with 13 wins among the 38 teams that started the fourth behind. Neither cutoff reconstructs the intervening possessions. A game can cross the boundary several times and finish in the category where it started.
+
+```{python}
+for cut in [7, 8]:
+    before, after = q3.abs() <= cut, final.abs() <= cut
+    moved_in, moved_out = ~before & after, before & ~after
+    wins = (q3[moved_in] * final[moved_in] < 0).sum()
+    print(f"{cut} points: {moved_in.sum()} moved in, "
+          f"{moved_out.sum()} moved out, {wins} trailing teams won")
+```
+
+The [play-by-play data](https://github.com/nflverse/nflverse-data/releases/tag/pbp) comes from nflverse. The [schedule](https://github.com/nflverse/nfldata) is maintained by Lee Sharpe and contributors. The analysis selects regular-season games only and includes the finals of all 14 games that reached overtime.
+
+::: {.callout-note collapse="true"}
+## Session info
+
+```{python}
+#| label: session-info
+#| echo: false
+import sys
+from importlib.metadata import version
+
+print(sys.version)
+for package in ["pandas", "matplotlib"]:
+    print(package, version(package))
+```
+:::
