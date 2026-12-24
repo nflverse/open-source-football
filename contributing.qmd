@@ -84,7 +84,7 @@ basics. Please keep in mind:
 - The site has a light and a dark mode. Figures with a white background work
   in both.
 
-### Affiliations, links, and AI tools
+### Affiliations, links, betting, and AI tools
 
 You are welcome to write about work you do for a company or for your own site,
 as long as the post is worth reading on its own.
@@ -95,6 +95,10 @@ as long as the post is worth reading on its own.
 - **One link to it is fine**, in addition to the `url` in the author metadata.
   Please don't use affiliate or referral links, and don't advertise in the text.
   Links to sources, data, and code are always welcome.
+- **Betting markets are welcome as data, not as a purpose.** Using spreads,
+  totals, or odds as a model input or benchmark is fine. Please don't post
+  picks, betting advice, or strategies for beating the market, and don't link to
+  sportsbooks or to sites that sell picks.
 - **You are responsible for your post.** You can use AI tools, but please
   mention in the post if they contributed substantially to the analysis or the
   text, and check all code, numbers, and claims yourself.
