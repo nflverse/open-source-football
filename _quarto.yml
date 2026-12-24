@@ -29,6 +29,8 @@ website:
         href: contributors_list.qmd
       - text: "About"
         href: about.qmd
+      - text: "nflverse"
+        href: https://nflverse.com
       - icon: github
         href: https://github.com/nflverse/open-source-football
       - icon: rss
