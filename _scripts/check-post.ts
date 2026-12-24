@@ -46,8 +46,9 @@ const exists = (path: string) => {
 };
 const ext = (path: string) => /\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? "";
 async function sha256(bytes: Uint8Array) {
-  // Ignore CR so that git's line ending conversion on Windows doesn't matter.
-  const digest = await crypto.subtle.digest("SHA-256", bytes.filter((b) => b !== 13));
+  // Read CRLF as LF so that git's line ending conversion on Windows doesn't matter.
+  const lf = bytes.filter((b, i) => !(b === 13 && bytes[i + 1] === 10));
+  const digest = await crypto.subtle.digest("SHA-256", lf);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 function git(...args: string[]) {
@@ -473,9 +474,10 @@ function checkScript(file: string, node: Node) {
   const text = textOf(node);
   if (baseline.has(signature("script", attrs)) && (attrs.src || baseline.has(`script:${text}`))) return;
   if ("src" in attrs) {
-    // Library files in _freeze/site_libs were compared with known releases in
-    // source mode; all others in site_libs come from Quarto.
-    if (/^(\.\.\/)+site_libs\/(?!.*\.\.)[\w@.+/-]+$/.test(attrs.src)) return;
+    // All .js files in _freeze/site_libs were compared with known releases in
+    // source mode; any others in site_libs come from Quarto. Other file types
+    // are not compared, but browsers would run them as scripts too.
+    if (/^(\.\.\/)+site_libs\/(?!.*\.\.)[\w@.+/-]+\.js$/.test(attrs.src)) return;
     if (JUPYTER.has(`${attrs.src} ${attrs.integrity}`)) return;
     return report(file, "Unknown script", `<script src="${attrs.src}">`);
   }

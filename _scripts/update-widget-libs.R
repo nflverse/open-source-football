@@ -40,8 +40,9 @@ lines <- unlist(lapply(files, function(f) {
   vapply(libs, function(l) {
     path <- file.path(inst, l)
     bytes <- readBin(path, "raw", file.size(path))
-    # like check-post.ts, ignore CR because of line ending conversions
-    hash <- digest::digest(bytes[bytes != as.raw(13)], "sha256", serialize = FALSE)
+    # like check-post.ts, read CRLF as LF because of line ending conversions
+    crlf <- bytes == as.raw(13) & c(bytes[-1], as.raw(0)) == as.raw(10)
+    hash <- digest::digest(bytes[!crlf], "sha256", serialize = FALSE)
     paste(hash, release, l)
   }, "")
 }))
