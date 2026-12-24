@@ -1,7 +1,9 @@
 project:
   type: website
   output-dir: _site
-  post-render: _scripts/index-archive.ts
+  post-render:
+    - _scripts/index-archive.ts
+    - _scripts/nofollow-author-links.ts
   resources:
     # distill-era posts are served as pre-rendered static HTML
     - "posts/20*/**"
