@@ -78,9 +78,35 @@ basics. Please keep in mind:
   the package versions you used. You don't need renv or a lockfile.
 - The first figure becomes the preview image on the home page. To pick a
   different one, set `image:` in the metadata to a file in your post folder.
+- Add alt text to every figure with `#| fig-alt: "..."`: one or two sentences
+  that describe what the figure shows.
 - Use `#| column: page` on cells with wide figures or tables.
 - The site has a light and a dark mode. Figures with a white background work
   in both.
+
+### Authors, affiliations, links, betting, and AI tools
+
+You are welcome to write about work you do for a company or for your own site,
+as long as the post is worth reading on its own.
+
+- **Posts are written by people.** List yourself as the author, not a company,
+  site, or product. A pseudonym is fine if it's the handle you are mainly known
+  by.
+- **Disclose your affiliation.** If you run, work for, or are paid by a site,
+  product, or company related to your post, say so in a sentence at the end of
+  the post, even if your author link already points to it.
+- **One link to it is fine**, in addition to the `url` in the author metadata.
+  Please don't use affiliate or referral links, and don't advertise in the text.
+  Links to sources, data, and code are always welcome.
+- **Betting markets are welcome as data, not as a purpose.** Using spreads,
+  totals, or odds as a model input or benchmark is fine. Please don't post
+  picks, betting advice, or strategies for beating the market, and don't link to
+  sportsbooks or to sites that sell picks.
+- **You are responsible for your post.** You can use AI tools, but please
+  mention in the post if they contributed substantially to the analysis or the
+  text, and check all code, numbers, and claims yourself.
+
+We may decline posts that mainly serve to promote something.
 
 ## 4. Render
 
