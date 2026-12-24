@@ -84,11 +84,14 @@ basics. Please keep in mind:
 - The site has a light and a dark mode. Figures with a white background work
   in both.
 
-### Affiliations, links, betting, and AI tools
+### Authors, affiliations, links, betting, and AI tools
 
 You are welcome to write about work you do for a company or for your own site,
 as long as the post is worth reading on its own.
 
+- **Posts are written by people.** List yourself as the author, not a company,
+  site, or product. A pseudonym is fine if it's the handle you are mainly known
+  by.
 - **Disclose your affiliation.** If you run, work for, or are paid by a site,
   product, or company related to your post, say so in a sentence at the end of
   the post, even if your author link already points to it.
