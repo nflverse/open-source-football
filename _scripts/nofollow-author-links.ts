@@ -12,12 +12,15 @@ const out = Deno.env.get("QUARTO_PROJECT_OUTPUT_DIR") ?? "_site";
 
 // Never matched by host: platforms shared by many people, and our own sites.
 const sharedHosts = [
-  "github.com", "github.io", "gitlab.com", "linkedin.com", "twitter.com", "x.com",
-  "bsky.app", "medium.com", "substack.com", "kaggle.com", "youtube.com",
-  "opensourcefootball.com", "nflverse.com",
+  "github.com", "gitlab.com", "linkedin.com", "twitter.com", "x.com", "bsky.app",
+  "kaggle.com", "youtube.com", "opensourcefootball.com", "nflverse.com",
 ];
+// Shared as well, but their subdomains (user.github.io) are personal sites.
+const sharedApexHosts = ["github.io", "medium.com", "substack.com"];
 
 const within = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
+const isShared = (host: string) =>
+  sharedApexHosts.includes(host) || sharedHosts.some((s) => within(host, s));
 
 function toUrl(href: string): URL | undefined {
   try {
@@ -47,7 +50,7 @@ function addNofollow(html: string, authors: URL[]): string {
     if (!url) return tag;
     const own = authors.some((a) =>
       normalize(url) === normalize(a) ||
-      (!sharedHosts.some((s) => within(hostOf(a), s)) && within(hostOf(url), hostOf(a)))
+      (!isShared(hostOf(a)) && within(hostOf(url), hostOf(a)))
     );
     const rel = tag.match(/\srel="([^"]*)"/);
     if (!own || rel?.[1].split(/\s+/).includes("nofollow")) return tag;
@@ -83,6 +86,8 @@ for (const [slug, urls] of posts) {
   await update(`${out}/posts/${slug}/index.html`, (html) => addNofollow(html, urls));
 }
 
+const changedInPosts = changed; // don't count the same links again in the feed
+
 // The RSS feed contains the full posts, too.
 await update(`${out}/index.xml`, (xml) =>
   xml.replace(/<item>[\s\S]*?<\/item>/g, (item) => {
@@ -91,4 +96,4 @@ await update(`${out}/index.xml`, (xml) =>
     return urls ? addNofollow(item, urls) : item;
   }));
 
-console.log(`Added rel="nofollow" to ${changed} links to authors' own sites.`);
+console.log(`Added rel="nofollow" to ${changedInPosts} links to authors' own sites.`);
