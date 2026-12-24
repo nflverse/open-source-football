@@ -3,7 +3,7 @@ title: "Shrink first, adjust second: what EPA per play needs before you forecast
 description: |
   Eleven seasons of forecasts, 2015-2025. Pulling EPA per play toward the league average makes it a much better forecast. Correcting it for opponents adds almost nothing on top, and does harm on its own.
 author:
-  - name: PlainStats
+  - name: Raymond Fang
     url: https://www.plainstatsnfl.com/
 date: 2026-12-23
 categories:
@@ -26,7 +26,7 @@ This post asks which problem matters more. I forecast every regular-season game 
 - **Opponent adjustment adds about 0.1 points on top of that**, too little to tell apart from zero in eleven seasons.
 - **Opponent adjustment without shrinkage is worse than doing nothing.** It drops the raw number from 4.6% to 2.4%.
 
-I started this because of my own site. [PlainStats](https://www.plainstatsnfl.com/team-tiers) publishes schedule-adjusted team tiers, and I had tested the adjustment on two seasons only, 2024 and 2025. It looked like a small, real gain. On eleven seasons, more than half of it is gone.
+I started this because of my own site. PlainStats publishes schedule-adjusted team tiers, and I had tested the adjustment on two seasons only, 2024 and 2025. It looked like a small, real gain. On eleven seasons, more than half of it is gone.
 
 Two earlier posts here cover nearby ground. Jonathan Goldberg [adjusted EPA for opponents](https://opensourcefootball.com/posts/2020-08-20-adjusting-epa-for-strenght-of-opponent/) with a ten-game moving average and found a slight edge in picking winners. Richard Anderson [estimated team ability from EPA](https://opensourcefootball.com/posts/2021-06-27-estimating-team-ability-from-epa/) with multilevel models that shrink and adjust at the same time. What I add is a test that pulls the two steps apart.
 
@@ -151,6 +151,7 @@ print(f"{n_forecasts:,} forecasts per version")
 
 ```{python}
 #| label: fig-lambda
+#| fig-alt: "Line chart of variance explained against the amount of shrinkage, with one line for unadjusted and one for opponent-adjusted EPA per play. Both rise from under 5% with no shrinkage to a peak of about 12% at 400 plays, then fall; the adjusted line starts lower and the two nearly overlap from 150 plays on."
 #| fig-dpi: 200
 #| fig-cap: "Variance explained in the next game's EPA per play, by how many league-average plays are added to each team's record. Weeks 6 and later, 2015-2025."
 RAW, ADJ, INK, SOFT = "#8a8f98", "#1f4e79", "#22262b", "#d9dce1"
@@ -250,6 +251,7 @@ With 400 plays of shrinkage on both sides, the adjusted version scores 0.1 point
 
 ```{python}
 #| label: fig-seasons
+#| fig-alt: "Dot plot of what opponent adjustment adds in each season from 2015 to 2025. Seven seasons are above zero and four below, ranging from about -1.2 points in 2020 to +1.0 in 2017; the pooled estimate is about +0.1 with an interval that crosses zero."
 #| fig-dpi: 200
 #| fig-cap: "Points of variance explained that opponent adjustment adds, both versions with 400 plays of shrinkage. The bar on the bottom row is a 95% interval from resampling seasons."
 by_season = (some.group_by("season")
@@ -305,6 +307,7 @@ Here is the 2026 season through Week 15, as net EPA per play (offense minus defe
 
 ```{python}
 #| label: fig-2026
+#| fig-alt: "Dot plot of net EPA per play for all 32 teams in 2026, from San Francisco at the top to Philadelphia at the bottom, with a raw and a shrunk, opponent-adjusted dot for each. The adjusted dots sit closer to zero for most teams, most visibly at both ends, while the order stays nearly the same."
 #| fig-dpi: 200
 #| fig-cap: "Net EPA per play in 2026 through Week 15: raw, and after shrinkage and opponent adjustment."
 now = load_games(2026).filter(pl.col("week") <= 15)
@@ -381,7 +384,9 @@ If you only have time for one correction, make it that one. If you also adjust f
 
 Data from [nflverse](https://nflverse.com/) (CC BY 4.0), loaded with [nflreadpy](https://github.com/nflverse/nflreadpy) on December 23, 2026. nflverse did not review this analysis. nflverse sometimes revises past seasons, so a later rerun can move a decimal.
 
-[PlainStats](https://www.plainstatsnfl.com/) is a free NFL stats and contracts site. Its [team tiers](https://www.plainstatsnfl.com/team-tiers) use the shrunk, opponent-adjusted rating described here, with 300 plays of shrinkage.
+Claude, an AI tool, helped me with the code and analysis.
+
+I run PlainStats, a free NFL stats and contracts site. Its [team tiers](https://www.plainstatsnfl.com/team-tiers) use the shrunk, opponent-adjusted rating described here, with 300 plays of shrinkage.
 
 <!-- Keep this section so readers can reproduce your results. -->
 
