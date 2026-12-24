@@ -3,18 +3,47 @@ name: Check site rendering
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
 
 jobs:
   render:
     runs-on: ubuntu-latest
+    env:
+      # A maintainer accepts the findings of check-post.ts by adding the label.
+      # This only counts in the run started by adding it, so it covers exactly
+      # the commit that was reviewed: after a new push, remove and add it again.
+      REVIEWED: ${{ github.event.action == 'labeled' && github.event.label.name == 'html-reviewed' }}
     steps:
+      # The merge commit and its parents; HEAD^1 is the current main branch.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      # Run the checks as they are on main, so that a post can't change them.
+      - name: Get check scripts from main
+        run: |
+          mkdir "$RUNNER_TEMP/trusted"
+          git archive HEAD^1 _scripts | tar -x -C "$RUNNER_TEMP/trusted"
+          # Only for the pull request that adds check-post.ts
+          if [ ! -f "$RUNNER_TEMP/trusted/_scripts/check-post.ts" ]; then
+            cp _scripts/* "$RUNNER_TEMP/trusted/_scripts/"
+          fi
+          echo "CHECKS=$RUNNER_TEMP/trusted/_scripts" >> "$GITHUB_ENV"
 
       # Fails fast if a post has no frozen results or was edited after rendering.
       - name: Check frozen results are up to date
-        run: _scripts/check-freeze.sh
+        run: '"$CHECKS/check-freeze.sh"'
 
       - uses: quarto-dev/quarto-actions/setup@v2
+
+      # Before rendering, because metadata such as `freeze: false` or filters
+      # could run code during the render.
+      - name: Check post source and frozen results
+        working-directory: ${{ runner.temp }}/trusted/_scripts
+        run: quarto run check-post.ts source "$GITHUB_WORKSPACE"
 
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -27,7 +56,10 @@ jobs:
           packages: any::rmarkdown, any::knitr, any::yaml, any::DT, any::htmltools
 
       - name: Render site
-        run: quarto render
+        run: |
+          mkdir check-baseline
+          cp "$CHECKS/check-baseline.qmd" check-baseline/index.qmd
+          quarto render
 
       - name: Fail if a post was executed (missing _freeze results)
         run: |
@@ -37,7 +69,13 @@ jobs:
             exit 1
           fi
 
+      - name: Check rendered post for scripts and other active content
+        working-directory: ${{ runner.temp }}/trusted/_scripts
+        run: quarto run check-post.ts page "$GITHUB_WORKSPACE"
+
+      # Also if the check above fails, to help with the review.
       - name: Upload rendered site for preview
+        if: ${{ !cancelled() && hashFiles('_site/index.html') != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: site-preview

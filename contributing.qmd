@@ -127,4 +127,10 @@ missing or older than your post; render again and commit to fix it (you can run
 the same check locally with `_scripts/check-freeze.sh`). The rendered site is
 attached to the check as a downloadable `site-preview` artifact.
 
+The check also compares `_freeze/` with your post and looks for scripts, embedded
+pages, and similar content. Static figures, tables, and standard plotly, DT, and
+reactable widgets from R pass. Anything else, such as custom JavaScript or
+interactive figures from Python, isn't forbidden, but we have to review it before
+the check can pass.
+
 That's it. Thanks for your contribution!

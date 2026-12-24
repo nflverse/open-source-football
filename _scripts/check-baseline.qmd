@@ -1,0 +1,31 @@
+---
+title: "Baseline"
+---
+
+<!-- Used by the PR check only. The site check in check-post.ts treats every
+script Quarto adds to this page as trusted, so it covers the features that
+make Quarto add scripts. -->
+
+Math $x^2$, a footnote^[Note], and a cross-reference to @fig-logo.
+
+$$y = x$$
+
+![Logo](/logo.png){#fig-logo}
+
+::: {.panel-tabset}
+## One
+
+```r
+x <- 1
+```
+
+## Two
+
+- [ ] Task
+:::
+
+::: {.callout-note collapse="true"}
+## Callout
+
+Text
+:::
