@@ -4,7 +4,7 @@ description: |
   Home teams' winning margin and the betting market's home edge per season, 1999 to 2026, estimated with a simple team-strength model, with 95% intervals and the 2020 empty-stadium season as a natural experiment.
 author:
   - name: Brian Haddock
-    url: https://pickplaybook.com/
+    url: https://github.com/brianhaddock
 date: 2026-12-15
 categories:
   - nflreadpy
@@ -93,11 +93,12 @@ for season, df in games.group_by("season", maintain_order=True):
 edge = pl.DataFrame(rows).sort("season")
 ```
 
-## The answer: yes, by about a point
+## The answer: the market says yes, the scores say probably
 
 ```{python}
 #| label: fig-home-edge
 #| column: page
+#| fig-alt: "Chart of the NFL home-field edge in points for each season since 1999. Dots with 95% intervals show the actual edge, which bounces mostly between 1 and 4 points and falls close to zero in 2019 and 2020. A line shows the edge priced into closing spreads, which stays near 2.5 points until about 2014, slides to about 2 by 2017, and sits near 1.5 since 2021. The 2020 season is shaded."
 #| fig-cap: "Home-field edge per regular season, in points, from a team-strength model. Dots: what home teams actually got (final margins), with 95% intervals. Line: what the closing spread priced in. Shaded: 2020, played mostly without fans."
 s = edge["season"].to_numpy()
 fig, ax = plt.subplots(figsize=(10, 5), facecolor="white")
@@ -150,15 +151,35 @@ import pandas as pd
 pd.DataFrame(out).style.hide(axis="index")
 ```
 
-Read across a row:
+How sure can we be about the drop itself? Comparing the seasons before 2019 with the seasons since 2021, and leaving out 2019 and 2020:
+
+```{python}
+#| label: tbl-drop
+#| tbl-cap: "Change in the home-field edge from 1999-2018 to the seasons since 2021, in points. Each era is the average of its season estimates; the 95% interval combines the season standard errors of both eras."
+def era(col: str, a: int, b: int) -> tuple[float, float]:
+    e = edge.filter(pl.col("season").is_between(a, b))
+    return e[col].mean(), np.sqrt((e[f"{col}_se"] ** 2).sum()) / e.height
+
+drop = []
+for name, col in [("Actual (final margins)", "actual"), ("Market (closing spread)", "market")]:
+    (m0, se0), (m1, se1) = era(col, 1999, 2018), era(col, 2021, last_season)
+    d, se = m0 - m1, np.sqrt(se0 ** 2 + se1 ** 2)
+    drop.append({"Edge": name, "1999-2018": f"{m0:.2f}", f"2021-{last_season}": f"{m1:.2f}",
+                 "Drop": f"{d:.2f}", "95% interval": f"{d - 1.96 * se:.2f} to {d + 1.96 * se:.2f}"})
+pd.DataFrame(drop).style.hide(axis="index")
+```
+
+The market's decline is clear: its interval is well above zero. The decline in what home teams actually got is likely, but less certain: the best estimate is about two thirds of a point, and the interval just reaches zero. Final margins are much noisier than spreads, so the same change is harder to pin down in the scores.
+
+Reading the era table across a row:
 
 - **Actual edge** fell from about 2.5 points (1999-2018) to about 1.9 points since 2021, with 2019 and 2020 near zero.
-- **Market edge** followed it down, from about 2.5 to about 1.6 points.
+- **Market edge** fell from about 2.4 to about 1.6 points over the same seasons.
 - **Margin minus spread** is how far home teams finished from the closing number on average. In every multi-season era its interval includes zero, so the market's home edge has tracked the real one closely. The exception is 2019, when home teams finished almost two points worse than the spread: the market lowered its number that year, but not as far as the real drop. Home teams have finished slightly ahead of the spread since 2021, but the interval is wide enough that this is consistent with no gap at all.
 
 ## Was it just 2020?
 
-No. The decline in the market's number started in 2019, a season before the pandemic, and the actual edge in 2019 was also near zero. The post-2020 seasons have not gone back to the old level either. A plausible reading is a gradual decline that 2020 made obvious, rather than a one-season shock.
+Probably not. The market's number was already moving down before the pandemic, and the actual edge in 2019 was also near zero. Since 2020 the market has not gone back to its old level, and the actual edge has averaged less than it used to, although the scores alone cannot rule out a full recovery. A plausible reading is a gradual decline that 2020 made obvious, rather than a one-season shock.
 
 Why would home field shrink? This post does not test causes, but the usual suspects can each be studied with nflverse data:
 
@@ -173,7 +194,9 @@ Why would home field shrink? This post does not test causes, but the usual suspe
 - The current season is incomplete (see the data cell above).
 - The model gives every team one strength per season and one shared home edge. Some stadiums (altitude, domes, long trips) may be worth more than others; that is a natural next step with team-specific home effects.
 
-All code above runs on public data, so the figure and table can be rebuilt as new seasons are added.
+All code above runs on public data, so the figure and tables can be rebuilt as new seasons are added.
+
+*Disclosure: I run Pick Playbook, a sports forecasting and picks site. The code and text of this post were written with help from Claude, an AI assistant.*
 
 ::: {.callout-note collapse="true"}
 ## Session info
