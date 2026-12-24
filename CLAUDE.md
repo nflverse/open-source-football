@@ -17,6 +17,7 @@ listings, themes, or render/publish setup**, and follow its guidance over genera
   Do not re-render them or change their article content (page chrome such as navbar/footer
   was cleaned up by script in Phase 3 of #101). Their metadata lives in `posts/archive.yml`; their shared
   JS/CSS lives in `legacy_libs/`.
+- `posts/2026-12-11-nflverse-news/index.html` — redirect only; nflverse news now lives at https://nflverse.com/news/.
 - `_posts/` — original distill sources (`.Rmd`) of the archived posts (ignored by Quarto). Rendered
   output and bulky data were removed; large data/model files are assets of the `post-data` GitHub release.
 - `_scripts/index-archive.ts` — post-render step adding archived posts to sitemap and search.
