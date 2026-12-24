@@ -91,7 +91,7 @@ as long as the post is worth reading on its own.
 
 - **Disclose your affiliation.** If you run, work for, or are paid by a site,
   product, or company related to your post, say so in a sentence at the end of
-  the post.
+  the post, even if your author link already points to it.
 - **One link to it is fine**, in addition to the `url` in the author metadata.
   Please don't use affiliate or referral links, and don't advertise in the text.
   Links to sources, data, and code are always welcome.
